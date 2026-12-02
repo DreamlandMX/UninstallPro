@@ -1,0 +1,41 @@
+# 每次推送和 PR：类型检查 + 单元测试。沙盒 e2e 和打包只在本机做。
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: npm ci
+        working-directory: app
+        run: npm ci
+      - name: svelte-check
+        working-directory: app
+        run: npm run check
+      # tauri::generate_context! 编译时要读 build\ 里的前端文件
+      - name: build frontend
+        working-directory: app
+        run: npm run build
+      - name: cargo test
+        working-directory: app/src-tauri
+        run: cargo test --lib
+      # 单独跑：它用 tauri 的 test 功能，和主包一起编会被合并进主包的测试程序
+      - name: updater tests
+        working-directory: app/src-tauri
+        run: cargo test -p uninstallpro-updater-tests

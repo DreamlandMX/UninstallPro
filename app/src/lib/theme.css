@@ -1,0 +1,76 @@
+/* 颜色变量：浅色为默认；深色跟随系统，或由 data-theme 手动指定。 */
+:root {
+  --side: #f3f3f4; --bg: #fafafa; --white: #ffffff;
+  --line: #e6e6e8; --line2: #efeff1;
+  --text: #1c1c1f; --dim: #6e6e76; --faint: #a1a1a8;
+  --accent: #2f6bff; --accent-soft: #eaf0ff; --accent-hover: #2560ef;
+  --red: #d93a3a; --redsoft: #fdf1f1;
+  --green: #17824a; --greensoft: #e8f5ee; --amber: #9a6200; --ambersoft: #fbf3e2;
+  --hover: #eaeaec; --navon: #e6e6e9; --rowhover: #fafafb;
+  --track: #ececee; --meter: #9a9aa2; --cbline: #c4c4c9;
+  --b1: #2f6bff; --b2: #7ea2ff; --b3: #c3d3ff; --b4: #dde6ff; --rest: #e3e3e6;
+  --sys: #6b6f78; --other: #b9bcc3; --sunk: #f7f7f8; --rowon: #edf2ff;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --side: #18181b; --bg: #1c1c1f; --white: #202024;
+    --line: #2c2c31; --line2: #26262a;
+    --text: #ececef; --dim: #9d9da6; --faint: #6b6b74;
+    --accent: #4d82ff; --accent-soft: #1f2a44; --accent-hover: #5f8fff;
+    --red: #ff6b6b; --redsoft: #3a2224;
+    --green: #5cc98e; --greensoft: #1c3227; --amber: #e3ad55; --ambersoft: #3a301d;
+    --hover: #232327; --navon: #2a2a2f; --rowhover: #25252a;
+    --track: #2e2e34; --meter: #6e6e78; --cbline: #4a4a52;
+    --b1: #4d82ff; --b2: #3a62bf; --b3: #2c4373; --b4: #24345a; --rest: #34343a;
+    --sys: #8b8f98; --other: #4a4c53; --sunk: #1c1c1f; --rowon: #1f2a44;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --side: #18181b; --bg: #1c1c1f; --white: #202024;
+  --line: #2c2c31; --line2: #26262a;
+  --text: #ececef; --dim: #9d9da6; --faint: #6b6b74;
+  --accent: #4d82ff; --accent-soft: #1f2a44; --accent-hover: #5f8fff;
+  --red: #ff6b6b; --redsoft: #3a2224;
+  --green: #5cc98e; --greensoft: #1c3227; --amber: #e3ad55; --ambersoft: #3a301d;
+  --hover: #232327; --navon: #2a2a2f; --rowhover: #25252a;
+  --track: #2e2e34; --meter: #6e6e78; --cbline: #4a4a52;
+  --b1: #4d82ff; --b2: #3a62bf; --b3: #2c4373; --b4: #24345a; --rest: #34343a;
+  --sys: #8b8f98; --other: #4a4c53; --sunk: #1c1c1f; --rowon: #1f2a44;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--white);
+  color: var(--text);
+  font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button { font: inherit; color: inherit; }
+
+.btn {
+  height: 30px; padding: 0 14px; border-radius: 5px;
+  border: 1px solid var(--line); background: var(--white); color: var(--text);
+  cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+}
+.btn:hover { background: var(--bg); }
+.btn.p { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.p:hover { background: var(--accent-hover); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.mono { font: 11.5px Consolas, monospace; color: var(--dim); }
+.dim { color: var(--dim); }
+.faint { color: var(--faint); }
+
+/* 清理建议标签：推荐清理 / 看情况 / 不建议 */
+.rec {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px;
+  font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; line-height: 1;
+}
+.rec.ok { color: var(--green); background: var(--greensoft); }
+.rec.mid { color: var(--amber); background: var(--ambersoft); }
+.rec.no { color: var(--red); background: var(--redsoft); }

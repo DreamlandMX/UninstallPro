@@ -1,0 +1,20 @@
+[package]
+name = "uninstallpro-cli"
+version = "1.0.0"
+description = "UninstallPro 命令行"
+authors = ["UninstallPro"]
+edition = "2024"
+
+# 单独一个包：tauri-build 会把「要求管理员」的清单嵌进主包里的每个 exe，
+# 命令行要能在普通终端里运行 --list / --export，所以放在这里，用自己的清单（asInvoker）。
+[[bin]]
+name = "UninstallPro-cli"
+path = "src/main.rs"
+
+[dependencies]
+uninstall-pro = { path = ".." }
+
+[build-dependencies]
+embed-resource = "3"
+# 和主程序一样静态链接 VC 运行库：没装 VC++ 运行库的电脑（如 Windows Sandbox）也能运行
+static_vcruntime = "3"

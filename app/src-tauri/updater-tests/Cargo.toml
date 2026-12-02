@@ -1,0 +1,18 @@
+[package]
+name = "uninstallpro-updater-tests"
+version = "1.0.0"
+description = "UninstallPro 自动更新的测试"
+edition = "2024"
+publish = false
+
+# 单独一个包：这些测试要用 tauri 的 test 功能（模拟运行时），
+# 放在主包里会被合并进主包的测试程序，让它（包括沙盒里的 e2e.exe）一启动就崩溃。
+
+[dependencies]
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tauri-plugin-updater = "2"
+minisign = "0.8"
+base64 = "0.23.1"
+serde_json = "1"

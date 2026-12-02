@@ -1,0 +1,32 @@
+# 构建产物
+app/node_modules/
+app/build/
+app/.svelte-kit/
+app/src-tauri/target/
+dist/
+
+# 沙盒测试的输出、缓存和本地配置
+sandbox/out/
+sandbox/bin/
+sandbox/cache/
+sandbox/*.wsb
+
+# 编辑器和日志
+.vscode/
+*.log
+
+# 密钥、证书和环境变量
+.env
+.env.*
+*.pfx
+*.p12
+*.key
+*.pem
+
+# 文档不放进仓库
+*.md
+*.txt
+*.doc
+*.docx
+*.pdf
+LICENSE
