@@ -36,7 +36,7 @@ function mockAppUpdate(): AppUpdate | null {
   if (q === null) return null;
   return {
     version: "1.1.0",
-    notes: "修复了几个问题。",
+    notes: t("修复了几个问题。", "Fixed a few issues."),
     portable: q === "portable",
     page: "https://github.com/DreamlandMX/UninstallPro/releases/latest",
   };

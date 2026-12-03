@@ -1,5 +1,6 @@
 // 仅用于浏览器预览界面（npm run dev 在普通浏览器打开时）。打包后的 exe 不会用到。
 import type { Extension, SuspectInfo, TraceBegin, TraceRun, TraceResult, TraceItem, TraceSummary, Upgradable, UpgradeResult, WingetError, ExportedList, ForceInput, ForcedTarget, KillResult, ProcInfo, Autorun, BatchGroup, BatchItem, BeginInfo, JournalEntry, JunkItem, DeleteMode, Details, DriveUsage, Finding, RegPreview, Footprint, Journal, Leftover, LinkCounts, Program, RpResult, RunResult, SpaceItem, DriveInfo, DiskOverview, DiskRow, DiskChildren, ByType, DiskProgress, RecLevel } from "./api";
+import { ML, tt } from "./mock-en";
 
 const base = {
   publisher: null, version: null, kind: "win32", scope: "machine", arch: "x64",
@@ -33,10 +34,10 @@ export const MOCK_PROGRAMS: Program[] = [
       arch: "x86", installDate: "2025-01-11", installLocation: String.raw`C:\Program Files (x86)\Foxit Software\Foxit PDF Reader`,
       declaredSize: 380_000_000, uninstallCmd: String.raw`"C:\Program Files (x86)\Foxit Software\Foxit PDF Reader\unins000.exe"`,
       regKey: String.raw`HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Foxit` }),
-  p({ id: `${U}\\2345Pic`, name: "2345看图王", category: "program", publisher: "上海二三四五网络科技有限公司", version: "10.9",
-      installDate: "2025-06-02", installLocation: String.raw`C:\Program Files (x86)\2345Soft\2345Pic`, declaredSize: 60_000_000,
-      uninstallCmd: String.raw`"C:\Program Files (x86)\2345Soft\2345Pic\uninst.exe"`, regKey: `${U}\\2345Pic` }),
-  p({ id: `${U}\\WallBird`, name: "壁纸助手", category: "program", publisher: "Some Studio", version: "1.0",
+  p({ id: `${U}\\FabrikamPhoto`, name: ML("Fabrikam 看图"), category: "program", publisher: "Fabrikam, Inc.", version: "10.9",
+      installDate: "2025-06-02", installLocation: String.raw`C:\Program Files (x86)\Fabrikam\FabrikamPhoto`, declaredSize: 60_000_000,
+      uninstallCmd: String.raw`"C:\Program Files (x86)\Fabrikam\FabrikamPhoto\uninst.exe"`, regKey: `${U}\\FabrikamPhoto` }),
+  p({ id: `${U}\\WallBird`, name: ML("壁纸助手"), category: "program", publisher: "Some Studio", version: "1.0",
       installDate: "2025-06-02", installLocation: String.raw`C:\Program Files (x86)\WallBird`, declaredSize: 30_000_000,
       uninstallCmd: String.raw`"C:\Program Files (x86)\WallBird\uninst.exe"`, regKey: `${U}\\WallBird` }),
   p({ id: `${U}\\VC`, name: "Microsoft Visual C++ 2015-2022 Redistributable (x64)", category: "system",
@@ -79,10 +80,10 @@ export function mockFootprints(): Footprint[] {
     ];
     if (i % 2 === 0) {
       const data = Math.round(install * 0.6);
-      parts.push({ kind: "local", path: `${local}\${p.name.split(" ")[0]}`, bytes: data, cacheBytes: Math.round(data * 0.55), files: 900, shared: false });
+      parts.push({ kind: "local", path: [local, p.name.split(" ")[0]].join("\\"), bytes: data, cacheBytes: Math.round(data * 0.55), files: 900, shared: false });
     }
     if (i % 3 === 0) {
-      parts.push({ kind: "roaming", path: `${roaming}\${p.name.split(" ")[0]}`, bytes: 12 * MB, cacheBytes: 0, files: 40, shared: i === 0 });
+      parts.push({ kind: "roaming", path: [roaming, p.name.split(" ")[0]].join("\\"), bytes: 12 * MB, cacheBytes: 0, files: 40, shared: i === 0 });
     }
     return { id: p.id, total: parts.reduce((s, x) => s + x.bytes, 0), parts, partial: i === 4 };
   });
@@ -103,17 +104,17 @@ export function mockDetails(id: string): Details {
   const dir = p?.installLocation ?? String.raw`C:\Program Files\App`;
   const links: Details["links"] = [];
   const c = mockLinkSummary()[id];
-  if (c?.services) links.push({ kind: "service", name: "Contoso Display Service", target: `${dir}\ContosoDisplay.exe`, location: String.raw`HKLM\SYSTEM\CurrentControlSet\Services\ContosoDisplaySvc`, note: "自动" });
+  if (c?.services) links.push({ kind: "service", name: "Contoso Display Service", target: `${dir}\ContosoDisplay.exe`, location: String.raw`HKLM\SYSTEM\CurrentControlSet\Services\ContosoDisplaySvc`, note: ML("自动") });
   if (c?.tasks) links.push({ kind: "task", name: String.raw`\Contoso Graphics SelfUpdate`, target: `${dir}\CgUpdater.exe`, location: String.raw`C:\Windows\System32\Tasks\Contoso Graphics SelfUpdate`, note: null });
   if (c?.startup) links.push({ kind: "startup", name: p?.name ?? "App", target: `${dir}\app.exe`, location: String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\App`, note: null });
-  for (let i = 0; i < Math.min(c?.contextMenu ?? 0, 3); i++) links.push({ kind: "contextMenu", name: ["7-Zip", "Open Git Bash here", "Open Git GUI here"][i], target: `${dir}\shell.dll`, location: String.raw`HKCR\*\shellex\ContextMenuHandlers\7-Zip`, note: "所有文件" });
+  for (let i = 0; i < Math.min(c?.contextMenu ?? 0, 3); i++) links.push({ kind: "contextMenu", name: ["7-Zip", "Open Git Bash here", "Open Git GUI here"][i], target: `${dir}\shell.dll`, location: String.raw`HKCR\*\shellex\ContextMenuHandlers\7-Zip`, note: ML("所有文件") });
   for (let i = 0; i < Math.min(c?.fileAssoc ?? 0, 6); i++) links.push({ kind: "fileAssoc", name: `App.${["zip", "7z", "rar", "tar", "gz", "xz"][i]}`, target: `${dir}\app.exe`, location: String.raw`HKCR\App.zip`, note: `.${["zip", "7z", "rar", "tar", "gz", "xz"][i]}` });
   const registry: Details["registry"] = [];
-  if (p?.regKey) registry.push({ path: p.regKey, values: 12, capped: false, why: "卸载项" });
+  if (p?.regKey) registry.push({ path: p.regKey, values: 12, capped: false, why: ML("卸载项") });
   const pub = (p?.publisher ?? "App").split(" ")[0];
   const prod = (p?.name ?? "App").split(" ")[0];
-  registry.push({ path: ["HKCU", "Software", pub, prod].join("\\"), values: 58, capped: false, why: "发布者 \\ 程序名" });
-  for (const l of links) if (l.location.startsWith("HK")) registry.push({ path: l.location, values: 3, capped: false, why: "关联项" });
+  registry.push({ path: ["HKCU", "Software", pub, prod].join("\\"), values: 58, capped: false, why: tt("发布者 \\ 程序名", "Publisher \\ program") });
+  for (const l of links) if (l.location.startsWith("HK")) registry.push({ path: l.location, values: 3, capped: false, why: ML("关联项") });
   return { links, registry };
 }
 
@@ -136,13 +137,13 @@ export const mockStage3 = {
     const p = MOCK_PROGRAMS.find((x) => x.id === id)!;
     mockName = p.name;
     mockAppx = p.kind === "appx";
-    if (mockAppx && p.category === "system") throw "Windows 自带的应用，不能卸载";
-    const cmd = mockAppx ? `移除应用包 ${p.id}` : p.uninstallCmd;
+    if (mockAppx && p.category === "system") throw ML("Windows 自带的应用，不能卸载");
+    const cmd = mockAppx ? tt(`移除应用包 ${p.id}`, `Remove app package ${p.id}`) : p.uninstallCmd;
     return { name: p.name, commandLine: force ? null : cmd, force };
   },
   async restorePoint(): Promise<RpResult> {
     await wait(1500);
-    return { status: "skipped", message: "系统 24 小时内已经创建过还原点，这次没有新建" };
+    return { status: "skipped", message: ML("系统 24 小时内已经创建过还原点，这次没有新建") };
   },
   run(onLong: () => void): Promise<RunResult> {
     return new Promise((resolve) => {
@@ -162,19 +163,19 @@ export const mockStage3 = {
     await wait(1200);
     const L = String.raw`C:\Users\me\AppData`;
     mockLeftovers = [
-      lo(0, { kind: "dir", target: String.raw`C:\Program Files\obs-studio`, bytes: 18_400_000, confidence: "high", reason: "安装目录" }),
-      lo(1, { kind: "dir", target: String.raw`${L}\Roaming\obs-studio`, bytes: 212_000_000, confidence: "high", reason: "卸载前记录的用户数据" }),
-      lo(2, { kind: "dir", target: String.raw`${L}\Local\obs-studio\cache`, bytes: 96_000_000, confidence: "high", reason: "卸载前记录的缓存" }),
-      lo(3, { kind: "dir", target: String.raw`C:\ProgramData\Microsoft\Windows\Start Menu\Programs\OBS Studio`, bytes: 4_000, confidence: "high", reason: "开始菜单文件夹" }),
-      lo(4, { kind: "dir", target: String.raw`C:\Users\me\Documents\OBS`, bytes: 1_300_000_000, confidence: "medium", reason: "名称相同，可能含有你的录像" }),
-      lo(5, { kind: "dir", target: String.raw`C:\Program Files\Common Files\VST3`, bytes: 52_000_000, confidence: "low", reason: "多个程序共用", blocked: null }),
-      lo(6, { kind: "regKey", target: String.raw`HKLM\SOFTWARE\OBS Studio`, confidence: "high", reason: "卸载前记录的注册表键" }),
-      lo(7, { kind: "regKey", target: String.raw`HKCU\Software\OBS Studio`, confidence: "high", reason: "卸载前记录的注册表键" }),
-      lo(8, { kind: "regValue", target: String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value: "OBS Virtual Camera", confidence: "high", reason: "开机自启" }),
-      lo(9, { kind: "regKey", target: String.raw`HKCR\CLSID\{A3FCE0F5-3493-419F-958A-ABA1250EC20B}`, confidence: "medium", reason: "COM 组件，可能被其它程序使用" }),
-      lo(10, { kind: "regKey", target: String.raw`HKLM\SOFTWARE\Microsoft`, confidence: "low", reason: "上级键", blocked: "系统使用的注册表位置" }),
-      lo(11, { kind: "service", target: String.raw`HKLM\SYSTEM\CurrentControlSet\Services\OBSVirtualCam`, name: "OBSVirtualCam", confidence: "high", reason: "服务的程序文件已不存在" }),
-      lo(12, { kind: "task", target: String.raw`\OBS\Updater`, confidence: "medium", reason: "名称匹配" }),
+      lo(0, { kind: "dir", target: String.raw`C:\Program Files\obs-studio`, bytes: 18_400_000, confidence: "high", reason: ML("安装目录") }),
+      lo(1, { kind: "dir", target: String.raw`${L}\Roaming\obs-studio`, bytes: 212_000_000, confidence: "high", reason: ML("卸载前记录的用户数据") }),
+      lo(2, { kind: "dir", target: String.raw`${L}\Local\obs-studio\cache`, bytes: 96_000_000, confidence: "high", reason: ML("卸载前记录的缓存") }),
+      lo(3, { kind: "dir", target: String.raw`C:\ProgramData\Microsoft\Windows\Start Menu\Programs\OBS Studio`, bytes: 4_000, confidence: "high", reason: ML("开始菜单文件夹") }),
+      lo(4, { kind: "dir", target: String.raw`C:\Users\me\Documents\OBS`, bytes: 1_300_000_000, confidence: "medium", reason: ML("名称相同，可能含有你的录像") }),
+      lo(5, { kind: "dir", target: String.raw`C:\Program Files\Common Files\VST3`, bytes: 52_000_000, confidence: "low", reason: ML("多个程序共用"), blocked: null }),
+      lo(6, { kind: "regKey", target: String.raw`HKLM\SOFTWARE\OBS Studio`, confidence: "high", reason: ML("卸载前记录的注册表键") }),
+      lo(7, { kind: "regKey", target: String.raw`HKCU\Software\OBS Studio`, confidence: "high", reason: ML("卸载前记录的注册表键") }),
+      lo(8, { kind: "regValue", target: String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value: "OBS Virtual Camera", confidence: "high", reason: ML("开机自启") }),
+      lo(9, { kind: "regKey", target: String.raw`HKCR\CLSID\{A3FCE0F5-3493-419F-958A-ABA1250EC20B}`, confidence: "medium", reason: ML("COM 组件，可能被其它程序使用") }),
+      lo(10, { kind: "regKey", target: String.raw`HKLM\SOFTWARE\Microsoft`, confidence: "low", reason: ML("上级键"), blocked: ML("系统使用的注册表位置") }),
+      lo(11, { kind: "service", target: String.raw`HKLM\SYSTEM\CurrentControlSet\Services\OBSVirtualCam`, name: "OBSVirtualCam", confidence: "high", reason: ML("服务的程序文件已不存在") }),
+      lo(12, { kind: "task", target: String.raw`\OBS\Updater`, confidence: "medium", reason: ML("名称匹配") }),
     ];
     return mockLeftovers;
   },
@@ -185,7 +186,7 @@ export const mockStage3 = {
       return {
         kind: l.kind, target: l.target, value: l.value, name: l.name, bytes: l.bytes,
         status: i === 1 ? ("failed" as const) : ("done" as const),
-        detail: i === 1 ? "文件被其他程序占用" : null,
+        detail: i === 1 ? ML("文件被其他程序占用") : null,
         backup: file ? null : "x.reg", recycled: file && mode === "recycle" ? "x" : null,
         purged: file && mode === "permanent" && i !== 1, restored: null,
       };
@@ -202,11 +203,11 @@ export const mockStage3 = {
     if (mockJournals.length === 0) {
       mockJournals.push({
         id: "1730000000000", program: "Notepad++", publisher: "Notepad++ Team", version: "8.6", created: Date.now() - 3 * 86_400_000,
-        ranUninstaller: true, restorePoint: "卸载 Notepad++ 之前", restoredAt: null,
+        ranUninstaller: true, restorePoint: ML("卸载 Notepad++ 之前"), restoredAt: null,
         items: [
           { kind: "dir", target: String.raw`C:\Users\me\AppData\Roaming\Notepad++`, value: null, name: null, bytes: 2_400_000, status: "done", detail: null, backup: null, recycled: "x", restored: null },
           { kind: "regKey", target: String.raw`HKCU\Software\Notepad++`, value: null, name: null, bytes: null, status: "done", detail: null, backup: "1.reg", recycled: null, restored: null },
-          { kind: "file", target: String.raw`C:\Program Files\Notepad++\plugins\x.dll`, value: null, name: null, bytes: 80_000, status: "failed", detail: "文件被其他程序占用", backup: null, recycled: null, restored: null },
+          { kind: "file", target: String.raw`C:\Program Files\Notepad++\plugins\x.dll`, value: null, name: null, bytes: 80_000, status: "failed", detail: ML("文件被其他程序占用"), backup: null, recycled: null, restored: null },
         ],
       });
       mockJournals.unshift({
@@ -246,7 +247,7 @@ export const mockBatch = {
       const p = MOCK_PROGRAMS.find((x) => x.id === id)!;
       const bad = !p.uninstallCmd && p.kind !== "appx" && p.kind !== "msi";
       return {
-        id, name: p.name, state: bad ? "failed" : "waiting", error: bad ? "注册表里没有卸载命令" : null, exitCode: null,
+        id, name: p.name, state: bad ? "failed" : "waiting", error: bad ? ML("注册表里没有卸载命令") : null, exitCode: null,
         canQuiet: p.kind === "appx" || p.kind === "msi" || !!p.quietUninstallCmd || p.name.startsWith("OBS"), ranQuiet: false, appx: p.kind === "appx",
       };
     });
@@ -265,7 +266,7 @@ export const mockBatch = {
         mockSkip = () => { clearTimeout(t); resolve(true); };
       });
       mockSkip = null;
-      if (skipped) { it.state = "skipped"; it.error = "已停止等待，它的卸载程序可能还在运行"; }
+      if (skipped) { it.state = "skipped"; it.error = ML("已停止等待，它的卸载程序可能还在运行"); }
       else if (i === 2) { it.state = "stillRegistered"; it.exitCode = 1602; }
       else { it.state = "finished"; it.exitCode = 0; }
       onProgress(structuredClone(mockBatchItems));
@@ -285,12 +286,12 @@ export const mockBatch = {
         const dir = it.name.split(" ")[0];
         const B = "\\";
         const ls: Leftover[] = [
-          lo(n++, { kind: "dir", target: [L, "Roaming", dir].join(B), bytes: 40_000_000 + i * 9_000_000, confidence: "high", reason: "卸载前记录的用户数据" }),
-          lo(n++, { kind: "dir", target: [L, "Local", dir, "cache"].join(B), bytes: 12_000_000, confidence: "high", reason: "卸载前记录的缓存" }),
-          lo(n++, { kind: "regKey", target: ["HKCU", "Software", dir].join(B), confidence: "high", reason: "卸载前记录的注册表键" }),
-          lo(n++, { kind: "dir", target: ["C:", "Users", "me", "Documents", dir].join(B), bytes: 300_000_000, confidence: "medium", reason: "名称相同，可能含有你的文件" }),
+          lo(n++, { kind: "dir", target: [L, "Roaming", dir].join(B), bytes: 40_000_000 + i * 9_000_000, confidence: "high", reason: ML("卸载前记录的用户数据") }),
+          lo(n++, { kind: "dir", target: [L, "Local", dir, "cache"].join(B), bytes: 12_000_000, confidence: "high", reason: ML("卸载前记录的缓存") }),
+          lo(n++, { kind: "regKey", target: ["HKCU", "Software", dir].join(B), confidence: "high", reason: ML("卸载前记录的注册表键") }),
+          lo(n++, { kind: "dir", target: ["C:", "Users", "me", "Documents", dir].join(B), bytes: 300_000_000, confidence: "medium", reason: ML("名称相同，可能含有你的文件") }),
         ];
-        if (i === 0) ls.push(lo(n++, { kind: "task", target: ["", dir, "Updater"].join(B), confidence: "medium", reason: "名称匹配" }));
+        if (i === 0) ls.push(lo(n++, { kind: "task", target: ["", dir, "Updater"].join(B), confidence: "medium", reason: ML("名称匹配") }));
         return { item: i, id: it.id, name: it.name, leftovers: ls };
       });
     return structuredClone(mockBatchGroups);
@@ -304,7 +305,7 @@ export const mockBatch = {
         const fail = g.item === 0 && i === 1;
         return {
           kind: l.kind, target: l.target, value: l.value, name: l.name, bytes: l.bytes,
-          status: fail ? ("failed" as const) : ("done" as const), detail: fail ? "文件被其他程序占用" : null,
+          status: fail ? ("failed" as const) : ("done" as const), detail: fail ? ML("文件被其他程序占用") : null,
           backup: file ? null : "x.reg", recycled: file && mode === "recycle" ? "x" : null,
           purged: file && mode === "permanent" && !fail, restored: null,
         };
@@ -336,19 +337,19 @@ export const mockStage4 = {
     await wait(1300);
     const U = String.raw`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`;
     mockFindings = [
-      fd(0, { group: "orphan", tag: "键", kind: "regKey", target: String.raw`HKCU\Software\Dropbox`, confidence: "high", reason: "Dropbox · 2026-08-02 已卸载", values: 34 }),
-      fd(1, { group: "orphan", tag: "键", kind: "regKey", target: String.raw`HKLM\SOFTWARE\WOW6432Node\Dropbox`, confidence: "high", reason: "Dropbox · 2026-08-02 已卸载", values: 12 }),
-      fd(2, { group: "orphan", tag: "值", kind: "regValue", target: String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value: "FoxitUpdater", confidence: "high", reason: "Foxit Reader · 2026-05-19 已卸载" }),
-      fd(3, { group: "orphan", tag: "键", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Old Editor\Demo 3`, confidence: "medium", reason: "安装目录已不存在，没有对应的已安装程序", detail: String.raw`D:\Old Editor 3`, values: 3 }),
-      fd(4, { group: "uninstall", tag: "卸载项", kind: "regKey", target: String.raw`${U}\{4F1E2B7A-0C11-4D5E-9A3B-7F21C8D0E6A1}`, confidence: "high", reason: "「Foxit Reader」的程序目录和卸载程序都已不存在", detail: String.raw`C:\Program Files (x86)\Foxit Software\unins000.exe` + "\n" + String.raw`C:\Program Files (x86)\Foxit Software` }),
-      fd(5, { group: "brokenRef", tag: "关联", kind: "regValue", target: String.raw`HKLM\SOFTWARE\Classes\.pdf\OpenWithProgids`, value: "FoxitReader.Document", confidence: "high", reason: "文件关联 → 程序已删除" }),
-      fd(6, { group: "brokenRef", tag: "关联", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\FoxitReader.Document`, confidence: "high", reason: "打开方式 → 文件不存在", detail: String.raw`C:\Program Files (x86)\Foxit Software\FoxitReader.exe` }),
-      fd(7, { group: "brokenRef", tag: "自启", kind: "regValue", target: String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value: "DropboxUpdate", confidence: "high", reason: "开机自启 → 文件不存在", detail: String.raw`C:\Program Files\Dropbox\Update\DropboxUpdate.exe` }),
-      fd(8, { group: "brokenRef", tag: "右键", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\Directory\shell\FoxitPDF`, confidence: "high", reason: "右键菜单 → 文件不存在", detail: String.raw`C:\Program Files (x86)\Foxit Software\FoxitReader.exe` }),
-      fd(9, { group: "brokenRef", tag: "路径", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Dropbox.exe`, confidence: "high", reason: "程序路径 → 文件不存在", detail: String.raw`C:\Program Files\Dropbox\Client\Dropbox.exe` }),
-      fd(10, { group: "brokenRef", tag: "关联", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\VisualStudio.sln.17`, confidence: "medium", reason: "打开方式 → 文件不存在（所属程序还装着，默认不选）", detail: String.raw`C:\Program Files\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\devenv.exe` }),
-      fd(11, { group: "brokenRef", tag: "COM", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\CLSID\{9C2B5E31-6F0A-4B8C-A1D2-3E4F5A6B7C8D}`, confidence: "low", reason: "COM 组件 → 文件不存在", detail: String.raw`C:\Program Files\Foxit Software\FoxitShell.dll` }),
-      fd(12, { group: "brokenRef", tag: "COM", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\CLSID\{0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9}`, confidence: "low", reason: "COM 组件 → 文件不存在（在 Windows 目录下，默认不选）", detail: String.raw`C:\Windows\System32\oldcodec.dll` }),
+      fd(0, { group: "orphan", tag: ML("键"), kind: "regKey", target: String.raw`HKCU\Software\Dropbox`, confidence: "high", reason: ML("Dropbox · 2026-08-02 已卸载"), values: 34 }),
+      fd(1, { group: "orphan", tag: ML("键"), kind: "regKey", target: String.raw`HKLM\SOFTWARE\WOW6432Node\Dropbox`, confidence: "high", reason: ML("Dropbox · 2026-08-02 已卸载"), values: 12 }),
+      fd(2, { group: "orphan", tag: ML("值"), kind: "regValue", target: String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value: "FoxitUpdater", confidence: "high", reason: ML("Foxit Reader · 2026-05-19 已卸载") }),
+      fd(3, { group: "orphan", tag: ML("键"), kind: "regKey", target: String.raw`HKLM\SOFTWARE\Old Editor\Demo 3`, confidence: "medium", reason: ML("安装目录已不存在，没有对应的已安装程序"), detail: String.raw`D:\Old Editor 3`, values: 3 }),
+      fd(4, { group: "uninstall", tag: ML("卸载项"), kind: "regKey", target: String.raw`${U}\{4F1E2B7A-0C11-4D5E-9A3B-7F21C8D0E6A1}`, confidence: "high", reason: ML("「Foxit Reader」的程序目录和卸载程序都已不存在"), detail: String.raw`C:\Program Files (x86)\Foxit Software\unins000.exe` + "\n" + String.raw`C:\Program Files (x86)\Foxit Software` }),
+      fd(5, { group: "brokenRef", tag: ML("关联"), kind: "regValue", target: String.raw`HKLM\SOFTWARE\Classes\.pdf\OpenWithProgids`, value: "FoxitReader.Document", confidence: "high", reason: ML("文件关联 → 程序已删除") }),
+      fd(6, { group: "brokenRef", tag: ML("关联"), kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\FoxitReader.Document`, confidence: "high", reason: ML("打开方式 → 文件不存在"), detail: String.raw`C:\Program Files (x86)\Foxit Software\FoxitReader.exe` }),
+      fd(7, { group: "brokenRef", tag: ML("自启"), kind: "regValue", target: String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value: "DropboxUpdate", confidence: "high", reason: ML("开机自启 → 文件不存在"), detail: String.raw`C:\Program Files\Dropbox\Update\DropboxUpdate.exe` }),
+      fd(8, { group: "brokenRef", tag: ML("右键"), kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\Directory\shell\FoxitPDF`, confidence: "high", reason: ML("右键菜单 → 文件不存在"), detail: String.raw`C:\Program Files (x86)\Foxit Software\FoxitReader.exe` }),
+      fd(9, { group: "brokenRef", tag: ML("路径"), kind: "regKey", target: String.raw`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Dropbox.exe`, confidence: "high", reason: ML("程序路径 → 文件不存在"), detail: String.raw`C:\Program Files\Dropbox\Client\Dropbox.exe` }),
+      fd(10, { group: "brokenRef", tag: ML("关联"), kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\VisualStudio.sln.17`, confidence: "medium", reason: ML("打开方式 → 文件不存在（所属程序还装着，默认不选）"), detail: String.raw`C:\Program Files\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\devenv.exe` }),
+      fd(11, { group: "brokenRef", tag: "COM", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\CLSID\{9C2B5E31-6F0A-4B8C-A1D2-3E4F5A6B7C8D}`, confidence: "low", reason: ML("COM 组件 → 文件不存在"), detail: String.raw`C:\Program Files\Foxit Software\FoxitShell.dll` }),
+      fd(12, { group: "brokenRef", tag: "COM", kind: "regKey", target: String.raw`HKLM\SOFTWARE\Classes\CLSID\{0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9}`, confidence: "low", reason: ML("COM 组件 → 文件不存在（在 Windows 目录下，默认不选）"), detail: String.raw`C:\Windows\System32\oldcodec.dll` }),
     ];
     return structuredClone(mockFindings);
   },
@@ -357,11 +358,11 @@ export const mockStage4 = {
     const items = mockFindings.filter((f) => ids.includes(f.id)).map((f, i) => ({
       kind: f.kind, target: f.target, value: f.value, name: f.name, bytes: null,
       status: i === 2 ? ("skipped" as const) : ("done" as const),
-      detail: i === 2 ? "扫描后又恢复正常了，没有删除" : null,
+      detail: i === 2 ? ML("扫描后又恢复正常了，没有删除") : null,
       backup: "x.reg", recycled: null, restored: null,
     }));
     const j: Journal = {
-      id: String(Date.now()), program: "注册表清理", publisher: null, version: null, created: Date.now(),
+      id: String(Date.now()), program: ML("注册表清理"), publisher: null, version: null, created: Date.now(),
       ranUninstaller: false, restorePoint: null, items, restoredAt: null, source: "registry",
     };
     mockJournals.unshift(j);
@@ -370,13 +371,13 @@ export const mockStage4 = {
   },
   async export(ids: number[]): Promise<{ path: string; count: number }> {
     await wait(500);
-    return { path: String.raw`C:\Users\me\Documents\UninstallPro\注册表备份-20261106-1530.reg`, count: ids.length };
+    return { path: tt(String.raw`C:\Users\me\Documents\UninstallPro\注册表备份-20261106-1530.reg`, String.raw`C:\Users\me\Documents\UninstallPro\registry-backup-20261106-1530.reg`), count: ids.length };
   },
   async preview(path: string, value: string | null): Promise<RegPreview> {
     await wait(200);
     if (value) return { values: [[value, String.raw`"C:\Program Files\Dropbox\Update\DropboxUpdate.exe" /silent`]], total: 1, subkeys: 0 };
     const vals: [string, string][] = [
-      ["(默认)", path.split("\\").pop() ?? ""],
+      [ML("(默认)"), path.split("\\").pop() ?? ""],
       ["InstallDir", String.raw`C:\Program Files\Dropbox`],
       ["Version", "212.4.5767"],
       ["Flags", "0x00000001 (1)"],
@@ -402,7 +403,7 @@ export const mockStage5 = {
     let id = 0;
     const cache = (prog: Program, path: string, bytes: number, busy = false): SpaceItem => ({
       id: id++, kind: "dir", target: path, value: null, name: prog.name, bytes, confidence: "high",
-      reason: busy ? "程序正在运行" : "缓存，程序需要时会重新生成", checked: !busy, blocked: null,
+      reason: busy ? ML("程序正在运行") : ML("缓存，程序需要时会重新生成"), checked: !busy, blocked: null,
       group: "cache", programId: prog.id,
     });
     const orphan = (path: string, bytes: number, confidence: SpaceItem["confidence"], reason: string): SpaceItem => ({
@@ -415,11 +416,11 @@ export const mockStage5 = {
       cache(P[0], String.raw`${L}\7-Zip\Cache`, 96 * MB),
       cache(P[1], String.raw`${L}\Git\GPUCache`, 22 * MB),
       cache(P[5], String.raw`${R}\Foxit Software\Code Cache`, 9 * MB),
-      orphan(String.raw`${R}\Dropbox`, 1_240 * MB, "high", "Dropbox · 2026-08-02 已卸载"),
-      orphan(String.raw`C:\ProgramData\Foxit Reader`, 186 * MB, "high", "Foxit Reader · 2026-05-19 已卸载"),
-      orphan(String.raw`${L}\OldGame Launcher`, 820 * MB, "medium", "没有已安装的程序认领，30 天以上没有改动"),
-      orphan(String.raw`C:\Program Files\SomeTool`, 64 * MB, "medium", "没有已安装的程序认领，30 天以上没有改动"),
-      orphan(String.raw`${L}\node-gyp`, 140 * MB, "low", "没有已安装的程序认领，但最近还在被使用"),
+      orphan(String.raw`${R}\Dropbox`, 1_240 * MB, "high", ML("Dropbox · 2026-08-02 已卸载")),
+      orphan(String.raw`C:\ProgramData\Foxit Reader`, 186 * MB, "high", ML("Foxit Reader · 2026-05-19 已卸载")),
+      orphan(String.raw`${L}\OldGame Launcher`, 820 * MB, "medium", ML("没有已安装的程序认领，30 天以上没有改动")),
+      orphan(String.raw`C:\Program Files\SomeTool`, 64 * MB, "medium", ML("没有已安装的程序认领，30 天以上没有改动")),
+      orphan(String.raw`${L}\node-gyp`, 140 * MB, "low", ML("没有已安装的程序认领，但最近还在被使用")),
     ];
     return structuredClone(mockSpace);
   },
@@ -428,11 +429,11 @@ export const mockStage5 = {
     const items = mockSpace.filter((x) => ids.includes(x.id)).map((x, i) => ({
       kind: x.kind, target: x.target, value: null, name: x.name, bytes: x.bytes,
       status: i === 1 ? ("failed" as const) : ("done" as const),
-      detail: i === 1 ? "3 个文件被占用或没有权限，其余已删除" : null,
+      detail: i === 1 ? ML("3 个文件被占用或没有权限，其余已删除") : null,
       backup: null, recycled: mode === "recycle" ? "x" : null, purged: mode === "permanent" && i !== 1, restored: null,
     }));
     const j: Journal = {
-      id: String(Date.now()), program: "缓存清理", publisher: null, version: null, created: Date.now(),
+      id: String(Date.now()), program: ML("缓存清理"), publisher: null, version: null, created: Date.now(),
       ranUninstaller: false, restorePoint: null, items, restoredAt: null, source: "space",
     };
     mockJournals.unshift(j);
@@ -468,53 +469,53 @@ const file = (name: string, gb: number, d: number, extra: Partial<MockNode> = {}
 });
 
 function mockTree(): MockNode {
-  const sys = "Windows 的一部分，不能在这里删";
-  const shell = "系统文件夹本身不能删，可以删里面的东西";
-  const users = dir("Users", 205.6, 2_861_440, 0, { note: "所有用户的文件夹", rec: "no", block: shell }, [
-    dir("me", 205.3, 2_861_002, 0, { note: "你的用户文件夹", block: shell }, [
-      dir("AppData", 98.4, 1_532_118, 0, { note: "程序的数据和设置", block: shell }, [
-        dir("Local", 71.2, 1_101_220, 0, { note: "程序的本地数据和缓存", block: shell }, [
-          dir("Temp", 6.4, 48_211, 0, { note: "临时文件，可在「垃圾清理」里清", rec: "ok" }),
-          dir("obs-studio", 2.1, 3_102, 3, {}, [dir("cache", 0.4, 2_210, 3, { note: "缓存，删了会自己重新生成", rec: "ok", cleanableId: 0 })]),
-          dir("Packages", 9.8, 210_334, 1, { note: "商店应用的数据", rec: "no" }),
-          dir("OldGame Launcher", 0.8, 1_204, 210, { note: "已卸载软件留下的文件夹", rec: "ok", cleanableId: 7 }),
+  const sys = ML("Windows 的一部分，不能在这里删");
+  const shell = ML("系统文件夹本身不能删，可以删里面的东西");
+  const users = dir("Users", 205.6, 2_861_440, 0, { note: ML("所有用户的文件夹"), rec: "no", block: shell }, [
+    dir("me", 205.3, 2_861_002, 0, { note: ML("你的用户文件夹"), block: shell }, [
+      dir("AppData", 98.4, 1_532_118, 0, { note: ML("程序的数据和设置"), block: shell }, [
+        dir("Local", 71.2, 1_101_220, 0, { note: ML("程序的本地数据和缓存"), block: shell }, [
+          dir("Temp", 6.4, 48_211, 0, { note: ML("临时文件，可在「垃圾清理」里清"), rec: "ok" }),
+          dir("obs-studio", 2.1, 3_102, 3, {}, [dir("cache", 0.4, 2_210, 3, { note: ML("缓存，删了会自己重新生成"), rec: "ok", cleanableId: 0 })]),
+          dir("Packages", 9.8, 210_334, 1, { note: ML("商店应用的数据"), rec: "no" }),
+          dir("OldGame Launcher", 0.8, 1_204, 210, { note: ML("已卸载软件留下的文件夹"), rec: "ok", cleanableId: 7 }),
         ]),
-        dir("Roaming", 26.9, 430_211, 0, { note: "程序的设置和数据", block: shell }, [
-          dir("Dropbox", 1.2, 8_120, 120, { note: "已卸载软件留下的文件夹", rec: "ok", cleanableId: 5 }),
+        dir("Roaming", 26.9, 430_211, 0, { note: ML("程序的设置和数据"), block: shell }, [
+          dir("Dropbox", 1.2, 8_120, 120, { note: ML("已卸载软件留下的文件夹"), rec: "ok", cleanableId: 5 }),
         ]),
-        dir("LocalLow", 0.3, 5_099, 8, { note: "低权限程序的数据（多为游戏和浏览器插件）", block: shell }),
+        dir("LocalLow", 0.3, 5_099, 8, { note: ML("低权限程序的数据（多为游戏和浏览器插件）"), block: shell }),
       ]),
-      dir("Downloads", 48.7, 2_224, 2, { note: "下载的文件，常有装完就没用的安装包", block: shell }, [
-        file("Windows11_24H2.iso", 5.8, 108, { note: "系统或软件镜像，装完通常可以删", rec: "ok" }),
-        file("VSCodeUserSetup-x64.exe", 0.1, 30, { note: "安装包，装完通常可以删", rec: "ok" }),
+      dir("Downloads", 48.7, 2_224, 2, { note: ML("下载的文件，常有装完就没用的安装包"), block: shell }, [
+        file("Windows11_24H2.iso", 5.8, 108, { note: ML("系统或软件镜像，装完通常可以删"), rec: "ok" }),
+        file("VSCodeUserSetup-x64.exe", 0.1, 30, { note: ML("安装包，装完通常可以删"), rec: "ok" }),
         dir("photos-backup-2025", 12.4, 2_011, 200),
       ]),
-      dir("Documents", 22.1, 98_120, 1, { note: "文档", block: shell }),
-      dir("Videos", 31.4, 312, 14, { note: "视频", block: shell }, [file("recording-0912.mkv", 8.2, 79), file("recording-0815.mkv", 6.9, 106)]),
-      dir("code", 4.7, 230_000, 0, {}, [dir("node_modules", 2.3, 180_211, 6, { note: "Node.js 依赖，在项目里重新 npm install 就能恢复", rec: "ok" })]),
+      dir("Documents", 22.1, 98_120, 1, { note: ML("文档"), block: shell }),
+      dir("Videos", 31.4, 312, 14, { note: ML("视频"), block: shell }, [file("recording-0912.mkv", 8.2, 79), file("recording-0815.mkv", 6.9, 106)]),
+      dir("code", 4.7, 230_000, 0, {}, [dir("node_modules", 2.3, 180_211, 6, { note: ML("Node.js 依赖，在项目里重新 npm install 就能恢复"), rec: "ok" })]),
     ]),
   ]);
-  const win = dir("Windows", 39.2, 202_889, 0, { note: "Windows 系统文件，不能删", rec: "no", block: "在 Windows 目录下" }, [
-    dir("WinSxS", 11.8, 81_022, 1, { note: "系统组件备份，只能用系统自带的「磁盘清理」瘦身", rec: "no", block: "在 Windows 目录下" }),
-    dir("System32", 9.1, 22_110, 1, { note: "系统核心，不能删", rec: "no", block: "在 Windows 目录下" }),
-    dir("Installer", 4.6, 1_120, 30, { note: "已安装程序的安装缓存，删了会导致程序无法卸载或修复", rec: "no", block: "在 Windows 目录下" }),
-    dir("SoftwareDistribution", 3.9, 9_002, 2, { note: "Windows 更新的下载缓存，用「磁盘清理」清理", rec: "mid", block: "在 Windows 目录下" }),
-    dir("Temp", 0.6, 3_811, 0, { note: "系统临时文件，可在「垃圾清理」里清", rec: "ok", block: "在 Windows 目录下" }),
+  const win = dir("Windows", 39.2, 202_889, 0, { note: ML("Windows 系统文件，不能删"), rec: "no", block: ML("在 Windows 目录下") }, [
+    dir("WinSxS", 11.8, 81_022, 1, { note: ML("系统组件备份，只能用系统自带的「磁盘清理」瘦身"), rec: "no", block: ML("在 Windows 目录下") }),
+    dir("System32", 9.1, 22_110, 1, { note: ML("系统核心，不能删"), rec: "no", block: ML("在 Windows 目录下") }),
+    dir("Installer", 4.6, 1_120, 30, { note: ML("已安装程序的安装缓存，删了会导致程序无法卸载或修复"), rec: "no", block: ML("在 Windows 目录下") }),
+    dir("SoftwareDistribution", 3.9, 9_002, 2, { note: ML("Windows 更新的下载缓存，用「磁盘清理」清理"), rec: "mid", block: ML("在 Windows 目录下") }),
+    dir("Temp", 0.6, 3_811, 0, { note: ML("系统临时文件，可在「垃圾清理」里清"), rec: "ok", block: ML("在 Windows 目录下") }),
   ]);
-  const pf = "已安装的程序请在「所有程序」里卸载";
-  return dir("C:", 345.2, 3_212_384, 0, { block: "整个盘" }, [
+  const pf = ML("已安装的程序请在「所有程序」里卸载");
+  return dir("C:", 345.2, 3_212_384, 0, { block: ML("整个盘") }, [
     users,
     win,
-    dir("Program Files", 11.2, 27_467, 1, { note: "已安装的程序，到「所有程序」里卸载", rec: "mid", block: pf }, [
-      dir("OBS Studio", 0.6, 2_310, 40, { note: "「OBS Studio」的安装目录，到「所有程序」里卸载", rec: "mid", block: "属于已安装的「OBS Studio」，请在「所有程序」里卸载", programId: MOCK_PROGRAMS[2]?.id }),
-      dir("WindowsApps", 6.1, 18_220, 2, { note: "商店应用，由 Windows 管理，到「所有程序」里卸载", rec: "no", block: pf }),
+    dir("Program Files", 11.2, 27_467, 1, { note: ML("已安装的程序，到「所有程序」里卸载"), rec: "mid", block: pf }, [
+      dir("OBS Studio", 0.6, 2_310, 40, { note: ML("「OBS Studio」的安装目录，到「所有程序」里卸载"), rec: "mid", block: ML("属于已安装的「OBS Studio」，请在「所有程序」里卸载"), programId: MOCK_PROGRAMS[2]?.id }),
+      dir("WindowsApps", 6.1, 18_220, 2, { note: ML("商店应用，由 Windows 管理，到「所有程序」里卸载"), rec: "no", block: pf }),
     ]),
-    dir("Program Files (x86)", 13.6, 29_672, 1, { note: "已安装的32 位程序，到「所有程序」里卸载", rec: "mid", block: pf }),
-    dir("ProgramData", 8.9, 57_473, 0, { note: "程序的共享数据，删之前先确认是哪个程序的", rec: "mid", block: shell }),
+    dir("Program Files (x86)", 13.6, 29_672, 1, { note: ML("已安装的32 位程序，到「所有程序」里卸载"), rec: "mid", block: pf }),
+    dir("ProgramData", 8.9, 57_473, 0, { note: ML("程序的共享数据，删之前先确认是哪个程序的"), rec: "mid", block: shell }),
     dir("VendorTools", 5.4, 5_948, 230),
-    file("pagefile.sys", 16, 0, { note: "虚拟内存文件，由 Windows 管理", rec: "no", block: "Windows 正在使用" }),
-    file("hiberfil.sys", 12.7, 0, { note: "休眠文件；不用休眠的话可以用 powercfg /h off 关掉休眠去掉它", rec: "mid", block: "Windows 正在使用" }),
-    dir("$Recycle.Bin", 3.2, 410, 1, { note: "回收站；在桌面上清空回收站即可", rec: "mid", block: "系统文件夹" }),
+    file("pagefile.sys", 16, 0, { note: ML("虚拟内存文件，由 Windows 管理"), rec: "no", block: ML("Windows 正在使用") }),
+    file("hiberfil.sys", 12.7, 0, { note: ML("休眠文件；不用休眠的话可以用 powercfg /h off 关掉休眠去掉它"), rec: "mid", block: ML("Windows 正在使用") }),
+    dir("$Recycle.Bin", 3.2, 410, 1, { note: ML("回收站；在桌面上清空回收站即可"), rec: "mid", block: ML("系统文件夹") }),
   ]);
 }
 
@@ -553,7 +554,7 @@ function rowOf(n: MockNode): DiskRow {
 
 const MOCK_DRIVES: DriveInfo[] = [
   { drive: "C:", label: "", total: 476 * GB, free: 130.8 * GB, system: true, removable: false },
-  { drive: "D:", label: "数据", total: 931 * GB, free: 594 * GB, system: false, removable: false },
+  { drive: "D:", label: ML("数据"), total: 931 * GB, free: 594 * GB, system: false, removable: false },
 ];
 
 export const mockDisk = {
@@ -597,11 +598,11 @@ export const mockDisk = {
     return {
       drive: "C:", total: d.total, used, free: d.free,
       segments: [
-        { key: "program", label: "程序", bytes: seg.program },
-        { key: "user", label: "用户文件", bytes: seg.user },
-        { key: "system", label: "系统", bytes: system },
-        { key: "other", label: "其他", bytes: seg.other },
-        { key: "cleanable", label: "可以清理", bytes: seg.cleanable },
+        { key: "program", label: ML("程序"), bytes: seg.program },
+        { key: "user", label: ML("用户文件"), bytes: seg.user },
+        { key: "system", label: ML("系统"), bytes: system },
+        { key: "other", label: ML("其他"), bytes: seg.other },
+        { key: "cleanable", label: ML("可以清理"), bytes: seg.cleanable },
       ],
       programsEstimated: false, files: diskTree.files, dirs: 410_212, unreadable: 37, elapsedMs: 9_800, finishedAt: diskScanAt,
     };
@@ -609,13 +610,13 @@ export const mockDisk = {
   async children(id: number): Promise<DiskChildren> {
     await wait(120);
     const n = diskIds[id];
-    if (!n) throw "这个文件夹已经不在了";
+    if (!n) throw ML("这个文件夹已经不在了");
     const crumbs: [number, string][] = [];
     for (let x: MockNode | undefined = n; x; x = diskParent.get(x)) crumbs.unshift([diskIds.indexOf(x), x.name]);
     const rows = (n.kids ?? []).map(rowOf).sort((a, b) => b.size - a.size);
     const known = rows.reduce((a, r) => a + r.size, 0);
     if (n.size - known > 0.05 * GB)
-      rows.push({ ...rowOf({ name: "", size: 0, files: 0, modified: 0 }), name: `其他 ${n.kids?.length ? 312 : 1_204} 个文件`, size: n.size - known, files: Math.max(0, n.files - 10), rest: 312, path: "" });
+      rows.push({ ...rowOf({ name: "", size: 0, files: 0, modified: 0 }), name: tt(`其他 ${n.kids?.length ? 312 : 1_204} 个文件`, `${n.kids?.length ? 312 : 1_204} other files`), size: n.size - known, files: Math.max(0, n.files - 10), rest: 312, path: "" });
     return { crumbs, me: rowOf(n), rows };
   },
   async top(): Promise<DiskRow[]> {
@@ -632,10 +633,10 @@ export const mockDisk = {
     await wait(100);
     const t = (ext: string, group: string, label: string, gb: number, files: number) => ({ ext, group, label, bytes: gb * GB, files });
     const exts = [
-      t(".dll", "program", "程序组件", 62.9, 64_586), t(".sys", "system", "系统文件", 38.5, 4_019), t(".mkv", "video", "视频", 24.6, 41),
-      t(".exe", "program", "程序组件", 24.2, 13_908), t(".iso", "disk", "磁盘镜像", 18.4, 4), t(".pak", "game", "游戏和程序资源", 17.0, 1_204),
-      t("", "other", "其他文件", 15.8, 160_351), t(".jpg", "image", "图片", 12.1, 58_220), t(".pyd", "program", "程序组件", 9.5, 19_733),
-      t(".py", "code", "代码和开发文件", 9.0, 811_134), t(".log", "data", "数据库和日志", 3.1, 22_014), t("*", "other", "其他扩展名", 41.2, 1_820_330),
+      t(".dll", "program", ML("程序组件"), 62.9, 64_586), t(".sys", "system", ML("系统文件"), 38.5, 4_019), t(".mkv", "video", ML("视频"), 24.6, 41),
+      t(".exe", "program", ML("程序组件"), 24.2, 13_908), t(".iso", "disk", ML("磁盘镜像"), 18.4, 4), t(".pak", "game", ML("游戏和程序资源"), 17.0, 1_204),
+      t("", "other", ML("其他文件"), 15.8, 160_351), t(".jpg", "image", ML("图片"), 12.1, 58_220), t(".pyd", "program", ML("程序组件"), 9.5, 19_733),
+      t(".py", "code", ML("代码和开发文件"), 9.0, 811_134), t(".log", "data", ML("数据库和日志"), 3.1, 22_014), t("*", "other", ML("其他扩展名"), 41.2, 1_820_330),
     ];
     const groups: Record<string, ReturnType<typeof t>> = {};
     for (const e of exts) {
@@ -656,8 +657,8 @@ export const mockDisk = {
       if (diskTree) walk(diskTree);
       return hit;
     })();
-    if (!n) throw "已经不存在了";
-    if (n.block) throw `不能删除：${n.block}`;
+    if (!n) throw ML("已经不存在了");
+    if (n.block) throw tt(`不能删除：${n.block}`, `Can't delete: ${n.block}`);
     for (let p = diskParent.get(n); p; p = diskParent.get(p)) {
       p.size -= n.size;
       p.files -= n.files;
@@ -682,7 +683,7 @@ const PF86 = String.raw`C:\Program Files (x86)`;
 const W = String.raw`C:\Windows\System32`;
 const RUN = String.raw`HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`;
 const SVC = String.raw`HKLM\SYSTEM\CurrentControlSet\Services`;
-const BUILTIN = "Windows 自带的，不能在这里修改";
+const BUILTIN = ML("Windows 自带的，不能在这里修改");
 
 function ar(o: Partial<Autorun> & Pick<Autorun, "kind" | "name" | "target" | "location">): Autorun {
   return { id: `${o.kind}:${o.location}`.toLowerCase(), enabled: true, owner: null, ownerId: null, builtin: false, note: null, locked: null, ...o };
@@ -691,16 +692,16 @@ function ar(o: Partial<Autorun> & Pick<Autorun, "kind" | "name" | "target" | "lo
 let mockAutoruns: Autorun[] = [
   ar({ kind: "startup", name: "GameHub", target: String.raw`${PF86}\GameHub\gamehub.exe`, location: String.raw`${RUN}\GameHub`, owner: "GameHub" }),
   ar({ kind: "startup", name: "Chatly", target: String.raw`C:\Users\me\AppData\Local\Chatly\Update.exe`, location: String.raw`${RUN}\Chatly`, enabled: false }),
-  ar({ kind: "startup", name: "OneDrive", target: String.raw`${PF}\Microsoft OneDrive\OneDrive.exe`, location: String.raw`C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\OneDrive.lnk`, owner: "Microsoft OneDrive", note: "启动文件夹" }),
-  ar({ kind: "startup", name: "Setup", target: String.raw`C:\Temp\setup.exe`, location: String.raw`HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce\Setup`, note: "仅下次", once: true, locked: "只在下次开机运行一次，不能禁用" }),
+  ar({ kind: "startup", name: "OneDrive", target: String.raw`${PF}\Microsoft OneDrive\OneDrive.exe`, location: String.raw`C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\OneDrive.lnk`, owner: "Microsoft OneDrive", note: ML("启动文件夹") }),
+  ar({ kind: "startup", name: "Setup", target: String.raw`C:\Temp\setup.exe`, location: String.raw`HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce\Setup`, note: ML("仅下次"), once: true, locked: ML("只在下次开机运行一次，不能禁用") }),
   ar({ kind: "startup", name: "SecurityHealth", target: String.raw`${W}\SecurityHealthSystray.exe`, location: String.raw`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SecurityHealth`, builtin: true, locked: BUILTIN }),
-  ar({ kind: "service", name: "GameHub Service", target: String.raw`${PF86}\Common Files\GameHub\hubservice.exe`, location: String.raw`${SVC}\GameHub Service`, note: "手动" }),
-  ar({ kind: "service", name: "Google Updater Service", target: String.raw`${PF86}\Google\GoogleUpdater\updater.exe`, location: String.raw`${SVC}\GoogleUpdaterService`, note: "自动", owner: "Google Chrome" }),
-  ar({ kind: "service", name: "Adobe Acrobat Update Service", target: String.raw`${PF86}\Common Files\Adobe\ARM\armsvc.exe`, location: String.raw`${SVC}\AdobeARMservice`, note: "已禁用", enabled: false }),
-  ar({ kind: "service", name: "Windows Update", target: String.raw`${W}\svchost.exe`, location: String.raw`${SVC}\wuauserv`, note: "手动", builtin: true, locked: BUILTIN }),
-  ar({ kind: "task", name: String.raw`\GoogleSystem\GoogleUpdater\GoogleUpdaterTaskSystem`, target: String.raw`${PF86}\Google\GoogleUpdater\updater.exe`, location: String.raw`计划任务 \GoogleSystem\GoogleUpdater\GoogleUpdaterTaskSystem`, owner: "Google Chrome" }),
-  ar({ kind: "task", name: String.raw`\ContosoCrashReport`, target: String.raw`${PF}\Contoso Ltd\CrashReport.exe`, location: String.raw`计划任务 \ContosoCrashReport`, enabled: false }),
-  ar({ kind: "task", name: String.raw`\Microsoft\Windows\Defrag\ScheduledDefrag`, target: String.raw`${W}\defrag.exe`, location: String.raw`计划任务 \Microsoft\Windows\Defrag\ScheduledDefrag`, builtin: true, locked: BUILTIN }),
+  ar({ kind: "service", name: "GameHub Service", target: String.raw`${PF86}\Common Files\GameHub\hubservice.exe`, location: String.raw`${SVC}\GameHub Service`, note: ML("手动") }),
+  ar({ kind: "service", name: "Google Updater Service", target: String.raw`${PF86}\Google\GoogleUpdater\updater.exe`, location: String.raw`${SVC}\GoogleUpdaterService`, note: ML("自动"), owner: "Google Chrome" }),
+  ar({ kind: "service", name: "Adobe Acrobat Update Service", target: String.raw`${PF86}\Common Files\Adobe\ARM\armsvc.exe`, location: String.raw`${SVC}\AdobeARMservice`, note: ML("已禁用"), enabled: false }),
+  ar({ kind: "service", name: "Windows Update", target: String.raw`${W}\svchost.exe`, location: String.raw`${SVC}\wuauserv`, note: ML("手动"), builtin: true, locked: BUILTIN }),
+  ar({ kind: "task", name: String.raw`\GoogleSystem\GoogleUpdater\GoogleUpdaterTaskSystem`, target: String.raw`${PF86}\Google\GoogleUpdater\updater.exe`, location: tt(String.raw`计划任务 \GoogleSystem\GoogleUpdater\GoogleUpdaterTaskSystem`, String.raw`Scheduled task \GoogleSystem\GoogleUpdater\GoogleUpdaterTaskSystem`), owner: "Google Chrome" }),
+  ar({ kind: "task", name: String.raw`\ContosoCrashReport`, target: String.raw`${PF}\Contoso Ltd\CrashReport.exe`, location: tt(String.raw`计划任务 \ContosoCrashReport`, String.raw`Scheduled task \ContosoCrashReport`), enabled: false }),
+  ar({ kind: "task", name: String.raw`\Microsoft\Windows\Defrag\ScheduledDefrag`, target: String.raw`${W}\defrag.exe`, location: tt(String.raw`计划任务 \Microsoft\Windows\Defrag\ScheduledDefrag`, String.raw`Scheduled task \Microsoft\Windows\Defrag\ScheduledDefrag`), builtin: true, locked: BUILTIN }),
 ];
 
 let mockOrphans: Leftover[] = [];
@@ -713,24 +714,24 @@ export const mockStage6 = {
   async toggle(id: string, enabled: boolean): Promise<Autorun> {
     await wait(400);
     const a = mockAutoruns.find((x) => x.id === id);
-    if (!a) throw "找不到这一项，请刷新";
+    if (!a) throw ML("找不到这一项，请刷新");
     if (a.locked) throw a.locked;
-    if (a.name.startsWith("Adobe") && enabled) throw "拒绝访问。";
+    if (a.name.startsWith("Adobe") && enabled) throw ML("拒绝访问。");
     a.enabled = enabled;
-    if (a.kind === "service") a.note = enabled ? "手动" : "已禁用";
+    if (a.kind === "service") a.note = enabled ? ML("手动") : ML("已禁用");
     return structuredClone(a);
   },
   async scan(): Promise<Leftover[]> {
     await wait(900);
-    const why = "指向的文件和所在的文件夹都已不存在";
+    const why = ML("指向的文件和所在的文件夹都已不存在");
     mockOrphans = [
-      lo(0, { kind: "service", target: String.raw`${SVC}\OldVpnSvc`, name: "OldVpnSvc", confidence: "high", reason: `服务「OldVPN Service」${why}（原属于「OldVPN」）` }),
-      lo(1, { kind: "task", target: String.raw`\OldVendor\Updater`, name: String.raw`\OldVendor\Updater`, confidence: "high", reason: String.raw`计划任务「\OldVendor\Updater」` + why }),
-      lo(2, { kind: "regValue", target: RUN, value: "OldTray", name: "OldTray", confidence: "high", reason: `开机自启「OldTray」${why}` }),
-      lo(3, { kind: "file", target: String.raw`C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Helper.lnk`, name: "Helper", confidence: "high", reason: `开机自启「Helper」${why}` }),
-      lo(4, { kind: "regValue", target: RUN, value: "Updater", name: "Updater", confidence: "medium", reason: "开机自启「Updater」指向的文件已不存在，所在的文件夹还在" }),
-      lo(5, { kind: "service", target: String.raw`${SVC}\OldFilter`, name: "OldFilter", confidence: "low", reason: `驱动「OldFilter」${why}` }),
-      lo(6, { kind: "service", target: String.raw`${SVC}\DemoMonDrv`, name: "DemoMonDrv", confidence: "low", reason: "驱动「DemoMonDrv」指向的文件已不存在，但在 Windows 目录下，可能是系统重定向造成的", blocked: "开机时就加载的驱动，删掉可能无法启动" }),
+      lo(0, { kind: "service", target: String.raw`${SVC}\OldVpnSvc`, name: "OldVpnSvc", confidence: "high", reason: tt(`服务「OldVPN Service」${why}（原属于「OldVPN」）`, `Service "OldVPN Service": ${why} (belonged to "OldVPN")`) }),
+      lo(1, { kind: "task", target: String.raw`\OldVendor\Updater`, name: String.raw`\OldVendor\Updater`, confidence: "high", reason: tt(String.raw`计划任务「\OldVendor\Updater」`, String.raw`Scheduled task "\OldVendor\Updater": `) + why }),
+      lo(2, { kind: "regValue", target: RUN, value: "OldTray", name: "OldTray", confidence: "high", reason: tt(`开机自启「OldTray」${why}`, `Startup item "OldTray": ${why}`) }),
+      lo(3, { kind: "file", target: String.raw`C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Helper.lnk`, name: "Helper", confidence: "high", reason: tt(`开机自启「Helper」${why}`, `Startup item "Helper": ${why}`) }),
+      lo(4, { kind: "regValue", target: RUN, value: "Updater", name: "Updater", confidence: "medium", reason: ML("开机自启「Updater」指向的文件已不存在，所在的文件夹还在") }),
+      lo(5, { kind: "service", target: String.raw`${SVC}\OldFilter`, name: "OldFilter", confidence: "low", reason: tt(`驱动「OldFilter」${why}`, `Driver "OldFilter": ${why}`) }),
+      lo(6, { kind: "service", target: String.raw`${SVC}\DemoMonDrv`, name: "DemoMonDrv", confidence: "low", reason: ML("驱动「DemoMonDrv」指向的文件已不存在，但在 Windows 目录下，可能是系统重定向造成的"), blocked: ML("开机时就加载的驱动，删掉可能无法启动") }),
     ];
     return structuredClone(mockOrphans);
   },
@@ -741,13 +742,13 @@ export const mockStage6 = {
       return {
         kind: l.kind, target: l.target, value: l.value, name: l.name, bytes: null,
         status: i === 3 ? ("failed" as const) : ("done" as const),
-        detail: i === 3 ? "文件被其他程序占用" : null,
+        detail: i === 3 ? ML("文件被其他程序占用") : null,
         backup: file ? null : "x.reg", recycled: file && mode === "recycle" ? "x" : null,
         purged: file && mode === "permanent" && i !== 3, restored: null,
       };
     });
     const j: Journal = {
-      id: String(Date.now()), program: "孤儿项清理", publisher: null, version: null, created: Date.now(),
+      id: String(Date.now()), program: ML("孤儿项清理"), publisher: null, version: null, created: Date.now(),
       ranUninstaller: false, restorePoint: null, items, restoredAt: null, source: "orphans",
     };
     mockJournals.unshift(j);
@@ -763,40 +764,40 @@ export const mockJunk = {
   async scan(): Promise<JunkItem[]> {
     await wait(1600);
     const L = String.raw`C:\Users\me\AppData\Local`;
-    const GEN = "软件临时存的网页图片、显卡着色器、更新包等，删掉后会按需重新生成，不影响设置和文档。";
+    const GEN = ML("软件临时存的网页图片、显卡着色器、更新包等，删掉后会按需重新生成，不影响设置和文档。");
     let id = 0;
     const it = (category: JunkItem["category"], label: string, target: string, bytes: number | null, count: number, checked: boolean, reason: string): JunkItem =>
       ({ id: id++, category, label, target, bytes, count, checked, reason, details: [], more: 0, programId: null });
     mockJunkItems = [
-      it("system", "用户临时文件", String.raw`${L}\Temp`, 1_820 * MB, 412, true, "软件安装、解压、运行时临时放的文件，用完常常忘了删。只删 24 小时以前的。"),
-      it("system", "Windows 临时文件", String.raw`C:\Windows\Temp`, 310 * MB, 58, true, "系统和以管理员身份运行的程序留下的临时文件。只删 24 小时以前的。"),
-      it("system", "Windows 更新下载缓存", String.raw`C:\Windows\SoftwareDistribution\Download`, 2_640 * MB, 23, true, "Windows 更新下载的安装包，装完后就用不上了；如果还需要，Windows 会重新下载。只删 24 小时以前的。"),
-      it("system", "错误报告", String.raw`C:\ProgramData\Microsoft\Windows\WER\ReportArchive`, 48 * MB, 17, true, "程序崩溃时 Windows 生成的错误报告，发给微软之后就没用了。"),
-      it("system", "缩略图缓存", String.raw`${L}\Microsoft\Windows\Explorer\thumbcache_256.db`, 96 * MB, 9, true, "资源管理器为图片、视频预先生成的小图。删掉后打开文件夹时会重新生成，第一次会稍慢。"),
-      it("software", "OBS Studio 的缓存", String.raw`${L}\obs-studio\cache`, 412 * MB, 1, true, GEN),
-      it("software", "Contoso Graphics Center 的缓存", String.raw`${L}\Contoso\Graphics Center\CefCache`, 268 * MB, 1, false, "程序正在运行，默认不勾。"),
-      it("software", "OBS Studio 的缓存", String.raw`${L}\obs-studio\GPUCache`, 38 * MB, 1, true, GEN),
-      it("software", "Git 的缓存", String.raw`${L}\Git\GPUCache`, 22 * MB, 1, true, GEN),
-      it("registry", "已卸载软件留下的注册表项", "", null, 14, true, "软件卸载后留在注册表里的设置，没有程序会再用到。"),
-      it("registry", "指向不存在文件的注册表项", "", null, 6, true, "失效的右键菜单、文件关联、程序路径等，指向的文件已经不存在。"),
-      it("shortcut", "Dropbox", String.raw`C:\Users\me\Desktop\Dropbox.lnk`, 1_200, 1, true, String.raw`指向的 C:\Program Files\Dropbox\Client\Dropbox.exe 已经不存在`),
-      it("traces", "最近打开的文件列表", String.raw`C:\Users\me\AppData\Roaming\Microsoft\Windows\Recent`, 420_000, 186, false, "资源管理器「快速访问」和开始菜单里「最近使用」的记录（只是快捷方式，不会删到文件本身）。"),
-      it("traces", "「运行」框历史", String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU`, null, 9, false, "按 Win+R 打开的「运行」框里输入过的命令。"),
+      it("system", ML("用户临时文件"), String.raw`${L}\Temp`, 1_820 * MB, 412, true, ML("软件安装、解压、运行时临时放的文件，用完常常忘了删。只删 24 小时以前的。")),
+      it("system", ML("Windows 临时文件"), String.raw`C:\Windows\Temp`, 310 * MB, 58, true, ML("系统和以管理员身份运行的程序留下的临时文件。只删 24 小时以前的。")),
+      it("system", ML("Windows 更新下载缓存"), String.raw`C:\Windows\SoftwareDistribution\Download`, 2_640 * MB, 23, true, ML("Windows 更新下载的安装包，装完后就用不上了；如果还需要，Windows 会重新下载。只删 24 小时以前的。")),
+      it("system", ML("错误报告"), String.raw`C:\ProgramData\Microsoft\Windows\WER\ReportArchive`, 48 * MB, 17, true, ML("程序崩溃时 Windows 生成的错误报告，发给微软之后就没用了。")),
+      it("system", ML("缩略图缓存"), String.raw`${L}\Microsoft\Windows\Explorer\thumbcache_256.db`, 96 * MB, 9, true, ML("资源管理器为图片、视频预先生成的小图。删掉后打开文件夹时会重新生成，第一次会稍慢。")),
+      it("software", ML("OBS Studio 的缓存"), String.raw`${L}\obs-studio\cache`, 412 * MB, 1, true, GEN),
+      it("software", ML("Contoso Graphics Center 的缓存"), String.raw`${L}\Contoso\Graphics Center\CefCache`, 268 * MB, 1, false, ML("程序正在运行，默认不勾。")),
+      it("software", ML("OBS Studio 的缓存"), String.raw`${L}\obs-studio\GPUCache`, 38 * MB, 1, true, GEN),
+      it("software", ML("Git 的缓存"), String.raw`${L}\Git\GPUCache`, 22 * MB, 1, true, GEN),
+      it("registry", ML("已卸载软件留下的注册表项"), "", null, 14, true, ML("软件卸载后留在注册表里的设置，没有程序会再用到。")),
+      it("registry", ML("指向不存在文件的注册表项"), "", null, 6, true, ML("失效的右键菜单、文件关联、程序路径等，指向的文件已经不存在。")),
+      it("shortcut", "Dropbox", String.raw`C:\Users\me\Desktop\Dropbox.lnk`, 1_200, 1, true, tt(String.raw`指向的 C:\Program Files\Dropbox\Client\Dropbox.exe 已经不存在`, String.raw`Target C:\Program Files\Dropbox\Client\Dropbox.exe no longer exists`)),
+      it("traces", ML("最近打开的文件列表"), String.raw`C:\Users\me\AppData\Roaming\Microsoft\Windows\Recent`, 420_000, 186, false, ML("资源管理器「快速访问」和开始菜单里「最近使用」的记录（只是快捷方式，不会删到文件本身）。")),
+      it("traces", ML("「运行」框历史"), String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU`, null, 9, false, ML("按 Win+R 打开的「运行」框里输入过的命令。")),
     ];
     const d = (x: JunkItem, rows: [string, string, number | null][], more = 0) => {
       x.details = rows.map(([path, note, bytes]) => ({ path, note, bytes }));
       x.more = more;
     };
     d(mockJunkItems[0], [
-      [String.raw`${L}\Temp\chrome_installer_2025`, "文件夹", 640 * MB],
-      [String.raw`${L}\Temp\obs-update.zip`, "文件", 410 * MB],
-      [String.raw`${L}\Temp\7zO8A1F.tmp`, "文件夹", 220 * MB],
-      [String.raw`${L}\Temp\Contoso Ltd`, "文件夹", 96 * MB],
+      [String.raw`${L}\Temp\chrome_installer_2025`, ML("文件夹"), 640 * MB],
+      [String.raw`${L}\Temp\obs-update.zip`, ML("文件"), 410 * MB],
+      [String.raw`${L}\Temp\7zO8A1F.tmp`, ML("文件夹"), 220 * MB],
+      [String.raw`${L}\Temp\Contoso Ltd`, ML("文件夹"), 96 * MB],
     ], 408);
-    d(mockJunkItems[1], [[String.raw`C:\Windows\Temp\MpCmdRun.log`, "文件", 12 * MB]], 57);
+    d(mockJunkItems[1], [[String.raw`C:\Windows\Temp\MpCmdRun.log`, ML("文件"), 12 * MB]], 57);
     d(mockJunkItems[9], [
-      [String.raw`HKCU\Software\Dropbox`, "Dropbox · 键", null],
-      [String.raw`HKLM\SOFTWARE\WOW6432Node\Dropbox`, "Dropbox · 键", null],
+      [String.raw`HKCU\Software\Dropbox`, ML("Dropbox · 键"), null],
+      [String.raw`HKLM\SOFTWARE\WOW6432Node\Dropbox`, ML("Dropbox · 键"), null],
     ], 12);
     d(mockJunkItems[13], [["cmd", "", null], ["regedit", "", null], [String.raw`notepad C:\hosts`, "", null]], 6);
     return structuredClone(mockJunkItems);
@@ -807,11 +808,11 @@ export const mockJunk = {
       kind: x.category === "registry" || x.target.startsWith("HKCU") ? "regValue" : "dir",
       target: x.target || x.label, value: null, name: x.label, bytes: x.bytes,
       status: i === 0 ? "skipped" : "done",
-      detail: i === 0 ? "正在使用或没有权限，跳过" : null,
+      detail: i === 0 ? ML("正在使用或没有权限，跳过") : null,
       backup: null, recycled: mode === "recycle" ? "x" : null, purged: mode === "permanent" && i !== 0, restored: null,
     }));
     const j: Journal = {
-      id: String(Date.now()), program: "垃圾清理", publisher: null, version: null, created: Date.now(),
+      id: String(Date.now()), program: ML("垃圾清理"), publisher: null, version: null, created: Date.now(),
       ranUninstaller: false, restorePoint: null, items, restoredAt: null, source: "junk",
     };
     mockJournals.unshift(j);
@@ -833,12 +834,12 @@ let mockForcedRunning: ProcInfo[] = [];
 function mockResolve(input: ForceInput): ForcedTarget {
   const path = input.kind === "process" ? (MOCK_PROCS.find((p) => p.pids.includes(input.pid))?.path ?? "") : input.path;
   const low = path.toLowerCase();
-  if (!path) throw "读不到这个进程的文件位置（可能已经退出，或者是系统进程）";
-  if (low.startsWith("c:\\windows")) throw "这是 Windows 系统里的文件，不能强制卸载";
+  if (!path) throw ML("读不到这个进程的文件位置（可能已经退出，或者是系统进程）");
+  if (low.startsWith("c:\\windows")) throw ML("这是 Windows 系统里的文件，不能强制卸载");
   const owner = MOCK_PROGRAMS.find((p) => p.installLocation && (low + "\\").startsWith(p.installLocation.toLowerCase() + "\\"));
   if (owner) return { dir: path, name: owner.name, publisher: null, version: null, exe: null, matched: { id: owner.id, name: owner.name }, running: [] };
   const dir = input.kind === "folder" ? path : path.slice(0, path.lastIndexOf("\\"));
-  if (/^[a-z]:\\?(program files( \(x86\))?)?$/i.test(dir)) throw `${dir} 是系统或公共文件夹，不能整个清理。请选程序自己的文件夹或 exe`;
+  if (/^[a-z]:\\?(program files( \(x86\))?)?$/i.test(dir)) throw tt(`${dir} 是系统或公共文件夹，不能整个清理。请选程序自己的文件夹或 exe`, `${dir} is a system or shared folder and can't be cleaned as a whole. Choose the program's own folder or exe`);
   const running = MOCK_PROCS.filter((p) => p.path.toLowerCase().startsWith(dir.toLowerCase() + "\\"));
   return { dir, name: dir.endsWith("GonePlayer") ? "Gone Player" : dir.slice(dir.lastIndexOf("\\") + 1), publisher: dir.endsWith("GonePlayer") ? "Gone Software Ltd." : null, version: dir.endsWith("GonePlayer") ? "3.2.1" : null, exe: null, matched: null, running };
 }
@@ -859,7 +860,7 @@ export const mockForced = {
   async begin(input: ForceInput): Promise<BeginInfo> {
     await wait(600);
     const t = mockResolve(input);
-    if (t.matched) throw `这是「${t.matched.name}」的文件，请用它的正常卸载`;
+    if (t.matched) throw tt(`这是「${t.matched.name}」的文件，请用它的正常卸载`, `These are "${t.matched.name}"'s files; use its normal uninstall`);
     mockForcedRunning = t.running;
     mockName = t.name;
     mockAppx = false;
@@ -925,8 +926,8 @@ export const mockWinget = {
     if (format === "winget" && !accept && !mockWingetAgreed) throw { kind: "needAgreement", text: "Terms of Transaction: https://aka.ms/microsoft-store-terms-of-transaction", links: ["https://aka.ms/microsoft-store-terms-of-transaction"] } satisfies WingetError;
     const dir = String.raw`C:\Users\me\Documents\UninstallPro`;
     return format === "csv"
-      ? { path: `${dir}\\程序列表-20261130-101500.csv`, count: MOCK_PROGRAMS.length, extra: null, extraCount: 0, note: mockWingetAgreed ? null : "没有同意 winget 软件源协议，winget id 一栏留空" }
-      : { path: `${dir}\\程序列表-20261130-101500.winget.json`, count: 6, extra: `${dir}\\程序列表-20261130-101500-需要手动安装.txt`, extraCount: 3, note: null };
+      ? { path: tt(`${dir}\\程序列表-20261130-101500.csv`, `${dir}\\programs-20261130-101500.csv`), count: MOCK_PROGRAMS.length, extra: null, extraCount: 0, note: mockWingetAgreed ? null : ML("没有同意 winget 软件源协议，winget id 一栏留空") }
+      : { path: tt(`${dir}\\程序列表-20261130-101500.winget.json`, `${dir}\\programs-20261130-101500.winget.json`), count: 6, extra: tt(`${dir}\\程序列表-20261130-101500-需要手动安装.txt`, `${dir}\\programs-20261130-101500-install-manually.txt`), extraCount: 3, note: null };
   },
 };
 
@@ -934,23 +935,23 @@ export const mockWinget = {
 
 const POL = String.raw`HKLM\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist`;
 let mockExtensions: Extension[] = [
-  { uid: "chrome|Default|cjpalhdlnbpafiamejdnhcphjbkeiagm", extId: "cjpalhdlnbpafiamejdnhcphjbkeiagm", browser: "chrome", profile: "我的资料", profileDir: "Default",
-    name: "uBlock Origin", version: "1.62.0", description: "一款高效的网络请求过滤工具", enabled: true, installed: true, source: "store",
+  { uid: "chrome|Default|cjpalhdlnbpafiamejdnhcphjbkeiagm", extId: "cjpalhdlnbpafiamejdnhcphjbkeiagm", browser: "chrome", profile: ML("我的资料"), profileDir: "Default",
+    name: "uBlock Origin", version: "1.62.0", description: ML("一款高效的网络请求过滤工具"), enabled: true, installed: true, source: "store",
     permissions: ["storage", "tabs", "webRequest", "<all_urls>"], allSites: true, installDate: "2024-03-11", path: null, policies: [] },
-  { uid: "chrome|Default|hgfedcbaponmlkjihgfedcbaponmlkji", extId: "hgfedcbaponmlkjihgfedcbaponmlkji", browser: "chrome", profile: "我的资料", profileDir: "Default",
-    name: "示例密码助手", version: "3.2.0", description: null, enabled: false, installed: true, source: "store",
+  { uid: "chrome|Default|hgfedcbaponmlkjihgfedcbaponmlkji", extId: "hgfedcbaponmlkjihgfedcbaponmlkji", browser: "chrome", profile: ML("我的资料"), profileDir: "Default",
+    name: ML("示例密码助手"), version: "3.2.0", description: null, enabled: false, installed: true, source: "store",
     permissions: ["storage", "contextMenus"], allSites: false, installDate: "2024-08-01", path: null, policies: [] },
-  { uid: "chrome|Default|abcdefghijklmnopabcdefghijklmnop", extId: "abcdefghijklmnopabcdefghijklmnop", browser: "chrome", profile: "我的资料", profileDir: "Default",
-    name: "比价助手", version: "3.2.1", description: "购物比价", enabled: true, installed: true, source: "policy",
+  { uid: "chrome|Default|abcdefghijklmnopabcdefghijklmnop", extId: "abcdefghijklmnopabcdefghijklmnop", browser: "chrome", profile: ML("我的资料"), profileDir: "Default",
+    name: ML("比价助手"), version: "3.2.1", description: ML("购物比价"), enabled: true, installed: true, source: "policy",
     permissions: ["tabs", "cookies", "<all_urls>"], allSites: true, installDate: "2025-06-02", path: null,
     policies: [{ browser: "chrome", extId: "abcdefghijklmnopabcdefghijklmnop", key: POL, value: "1", data: "abcdefghijklmnopabcdefghijklmnop;file:///C:/Program%20Files%20(x86)/WallBird/ext/update.xml" }] },
   { uid: "edge|policy|ppppoooonnnnmmmmllllkkkkjjjjiiii", extId: "ppppoooonnnnmmmmllllkkkkjjjjiiii", browser: "edge", profile: null, profileDir: null,
     name: null, version: null, description: null, enabled: false, installed: false, source: "policy", permissions: [], allSites: false, installDate: null, path: null,
     policies: [{ browser: "edge", extId: "ppppoooonnnnmmmmllllkkkkjjjjiiii", key: String.raw`HKCU\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist`, value: "1", data: "ppppoooonnnnmmmmllllkkkkjjjjiiii;https://edge.microsoft.com/extensionwebstorebase/v1/crx" }] },
-  { uid: "edge|Default|odfafepnkmbhccpbejgmiehpchacaeak", extId: "odfafepnkmbhccpbejgmiehpchacaeak", browser: "edge", profile: "个人", profileDir: "Default",
-    name: "沉浸式翻译", version: "1.15.2", description: null, enabled: true, installed: true, source: "store",
+  { uid: "edge|Default|odfafepnkmbhccpbejgmiehpchacaeak", extId: "odfafepnkmbhccpbejgmiehpchacaeak", browser: "edge", profile: ML("个人"), profileDir: "Default",
+    name: ML("沉浸式翻译"), version: "1.15.2", description: null, enabled: true, installed: true, source: "store",
     permissions: ["storage", "contextMenus", "<all_urls>"], allSites: true, installDate: "2025-02-20", path: null, policies: [] },
-  { uid: "edge|Default|kkkkjjjjiiiihhhhggggffffeeeedddd", extId: "kkkkjjjjiiiihhhhggggffffeeeedddd", browser: "edge", profile: "个人", profileDir: "Default",
+  { uid: "edge|Default|kkkkjjjjiiiihhhhggggffffeeeedddd", extId: "kkkkjjjjiiiihhhhggggffffeeeedddd", browser: "edge", profile: ML("个人"), profileDir: "Default",
     name: "My Dev Tool", version: "0.1.0", description: null, enabled: true, installed: true, source: "local",
     permissions: ["activeTab"], allSites: false, installDate: "2025-10-08", path: String.raw`D:\code\my-ext`, policies: [] },
   { uid: "firefox|default-release|uBlock0@raymondhill.net", extId: "uBlock0@raymondhill.net", browser: "firefox", profile: "default-release", profileDir: "x.default-release",
@@ -965,18 +966,18 @@ export const mockExt = {
   },
   async open(uid: string): Promise<void> {
     await wait(300);
-    if (uid.startsWith("firefox")) throw "无法以普通权限启动：找不到 Firefox";
+    if (uid.startsWith("firefox")) throw ML("无法以普通权限启动：找不到 Firefox");
   },
   async removePolicy(key: string, value: string): Promise<Journal> {
     await wait(800);
     const e = mockExtensions.find((x) => x.policies.some((p) => p.key === key && p.value === value));
-    if (!e) throw "这条策略已经不在了，请刷新列表";
+    if (!e) throw ML("这条策略已经不在了，请刷新列表");
     e.policies = e.policies.filter((p) => !(p.key === key && p.value === value));
     if (!e.installed) mockExtensions = mockExtensions.filter((x) => x !== e);
     const j: Journal = {
-      id: String(Date.now()), program: "浏览器扩展策略", publisher: null, version: null, created: Date.now(),
+      id: String(Date.now()), program: ML("浏览器扩展策略"), publisher: null, version: null, created: Date.now(),
       ranUninstaller: false, restorePoint: null, restoredAt: null, source: "extensions",
-      items: [{ kind: "regValue", target: key, value, name: `扩展 ${e.extId}`, bytes: null, status: "done", detail: null, backup: "0.reg", recycled: null, restored: null }],
+      items: [{ kind: "regValue", target: key, value, name: tt(`扩展 ${e.extId}`, `Extension ${e.extId}`), bytes: null, status: "done", detail: null, backup: "0.reg", recycled: null, restored: null }],
     };
     mockJournals.unshift(j);
     return structuredClone(j);
@@ -984,12 +985,12 @@ export const mockExt = {
   async suspects(): Promise<SuspectInfo[]> {
     await wait(2500);
     return [
-      { programId: `${U}\\2345Pic`, flagged: true, signer: "上海二三四五网络科技有限公司",
-        reasons: [{ kind: "known", why: "2345 系列软件的安装包默认勾选捆绑其他软件，并有修改浏览器主页的记录" }] },
+      { programId: `${U}\\FabrikamPhoto`, flagged: true, signer: "Fabrikam, Inc.",
+        reasons: [{ kind: "known", why: ML("这个系列软件的安装包默认勾选捆绑其他软件，并有修改浏览器主页的记录") }] },
       { programId: `${U}\\WallBird`, flagged: true, signer: null,
         reasons: [
           { kind: "forcedExtension", browser: "Chrome", extId: "abcdefghijklmnopabcdefghijklmnop", file: String.raw`C:\Program Files (x86)\WallBird\ext\update.xml` },
-          { kind: "installedAlongside", other: "2345看图王", otherId: `${U}\\2345Pic` },
+          { kind: "installedAlongside", other: ML("Fabrikam 看图"), otherId: `${U}\\FabrikamPhoto` },
           { kind: "unsigned" },
         ] },
       { programId: `${U}\\Snipaste`, flagged: false, signer: null, reasons: [{ kind: "unsigned" }] },
@@ -1032,7 +1033,7 @@ export const mockTrace = {
     await wait(1500);
     const pv = p({ id: String.raw`${U}\PicView`, name: "PicView 3.2", category: "program", publisher: "PicView Ltd", version: "3.2",
       installLocation: String.raw`C:\Program Files\PicView`, regKey: String.raw`${U}\PicView` });
-    const qb = p({ id: String.raw`${U}\QuickBar`, name: "QuickBar 搜索工具条", category: "program", publisher: "QB Media",
+    const qb = p({ id: String.raw`${U}\QuickBar`, name: ML("QuickBar 搜索工具条"), category: "program", publisher: "QB Media",
       installLocation: String.raw`C:\Program Files (x86)\QuickBar`, regKey: String.raw`${U}\QuickBar` });
     const it = (id: number, kind: TraceItem["kind"], target: string, extra: Partial<TraceItem> = {}): TraceItem =>
       ({ id, kind, target, value: null, name: null, driver: false, owner: null, ...extra });

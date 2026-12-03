@@ -23,10 +23,10 @@ sandbox/*.wsb
 *.key
 *.pem
 
-# 文档不放进仓库
+# 文档不放进仓库（只有根目录的 README.md 和 LICENSE 例外）
 *.md
+!/README.md
 *.txt
 *.doc
 *.docx
 *.pdf
-LICENSE

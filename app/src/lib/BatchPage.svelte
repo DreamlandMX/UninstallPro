@@ -89,7 +89,7 @@
 
 <section class="main">
   <header class="head">
-    <h1>{t(`批量卸载 ${batch.items.length || batch.count} 个程序`, `Uninstall ${batch.items.length || batch.count} programs`)}</h1>
+    <h1>{t(`批量卸载 ${batch.items.length || batch.count} 个程序`, `Uninstall ${batch.items.length || batch.count} program${(batch.items.length || batch.count) === 1 ? "" : "s"}`)}</h1>
   </header>
 
   <div class="steps">
@@ -257,7 +257,7 @@
 {#if batch.phase === "confirm" && !batch.error}
   <div class="scrim">
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="bdlg-t">
-      <h2 id="bdlg-t">{t(`卸载这 ${ok.length} 个程序？`, `Uninstall these ${ok.length} programs?`)}</h2>
+      <h2 id="bdlg-t">{t(`卸载这 ${ok.length} 个程序？`, ok.length === 1 ? "Uninstall this program?" : `Uninstall these ${ok.length} programs?`)}</h2>
       <p>{t("会一个接一个运行它们自己的卸载程序。全部结束后一起扫描残留，由你确认后才会清理。", "Their own uninstallers run one after another. When all are done, leftovers are scanned together, and nothing is cleaned until you confirm.")}</p>
       <ul class="list">
         {#each batch.items as it (it.id)}
