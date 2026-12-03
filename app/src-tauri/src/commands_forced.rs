@@ -35,17 +35,17 @@ pub async fn begin_forced(app: tauri::AppHandle, state: tauri::State<'_, State>,
         use tauri::Manager;
         let s3 = app.state::<Stage3>();
         if crate::xlock::cli_busy() {
-            return Err(crate::xlock::CLI_BUSY_MSG.to_string());
+            return Err(crate::xlock::cli_busy_msg());
         }
         if s3.session.lock().unwrap().is_some() || s3.batch.lock().unwrap().is_some() {
-            return Err("已经有一个卸载在进行，请先完成或关闭它".to_string());
+            return Err(tr("已经有一个卸载在进行，请先完成或关闭它", "Another uninstall is in progress; finish or close it first").to_string());
         }
         if tracing(&app) {
-            return Err(TRACE_BUSY.to_string());
+            return Err(trace_busy());
         }
         let t = forced::resolve(&input, &programs)?;
         if let Some(m) = &t.matched {
-            return Err(format!("这是「{}」的文件，请用它的正常卸载", m.name));
+            return Err(tf!("这是「{}」的文件，请用它的正常卸载", "These are {}'s files; use its normal uninstall", m.name));
         }
         let p = forced::synthetic_program(&t);
         // 快照按程序在列表里的位置找文件夹，所以把合成的程序接在列表后面
@@ -56,14 +56,14 @@ pub async fn begin_forced(app: tauri::AppHandle, state: tauri::State<'_, State>,
         let info = BeginInfo { name: p.name.clone(), command_line: None, force: true };
         let mut g = s3.session.lock().unwrap();
         if g.is_some() {
-            return Err("已经有一个卸载在进行".into());
+            return Err(tr("已经有一个卸载在进行", "Another uninstall is in progress").into());
         }
         *g = Some(Session { program: p, snapshot, launch: None, restore_point: None, leftovers: Vec::new(), other_dirs: Vec::new(), cleaned: Default::default() });
         Ok(info)
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("开始强制卸载", &r, |b: &crate::commands::BeginInfo| b.name.clone());
+    crate::applog::result(tr("开始强制卸载", "Start forced uninstall"), &r, |b: &crate::commands::BeginInfo| b.name.clone());
     r
 }
 
@@ -75,15 +75,15 @@ pub async fn stop_program_processes(app: tauri::AppHandle) -> Result<KillResult,
         let s3 = app.state::<Stage3>();
         let dir = with_session(&s3, |s| {
             if s.launch.is_some() {
-                return Err("只有强制删除时才能这样结束进程".to_string());
+                return Err(tr("只有强制删除时才能这样结束进程", "Processes can only be ended this way during a forced removal").to_string());
             }
-            crate::links::owned_dir(&s.program).ok_or_else(|| "这个程序没有可用的安装文件夹".to_string())
+            crate::links::owned_dir(&s.program).ok_or_else(|| tr("这个程序没有可用的安装文件夹", "This program has no usable install folder").to_string())
         })?;
         Ok(forced::kill_under(std::path::Path::new(&dir)))
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("结束程序进程", &r, |k: &KillResult| format!("结束 {}，失败 {}", k.killed.join("、"), k.failed.join("、")));
+    crate::applog::result(tr("结束程序进程", "End program processes"), &r, |k: &KillResult| tf!("结束 {}，失败 {}", "ended {}, failed {}", k.killed.join(tr("、", ", ")), k.failed.join(tr("、", ", "))));
     r
 }
 
@@ -109,5 +109,5 @@ pub async fn pick_path(app: tauri::AppHandle, folder: bool) -> Result<Option<Str
     tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || forced::pick_path(folder, owner)).join())
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|_| "打开选择对话框失败".to_string())?
+        .map_err(|_| tr("打开选择对话框失败", "Couldn't open the picker").to_string())?
 }

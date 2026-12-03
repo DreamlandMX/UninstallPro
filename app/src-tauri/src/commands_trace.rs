@@ -24,7 +24,9 @@ struct TraceSession {
     programs: Vec<Program>,
 }
 
-const TRACE_BUSY: &str = "正在追踪一个安装，请先完成或取消它";
+fn trace_busy() -> String {
+    tr("正在追踪一个安装，请先完成或取消它", "An install is being traced; finish or cancel it first").to_string()
+}
 
 fn tracing(app: &tauri::AppHandle) -> bool {
     use tauri::Manager;
@@ -44,7 +46,7 @@ fn trace_used(j: &Journal) {
 fn installer_launch(path: &str) -> Result<Launch, String> {
     let p = std::path::Path::new(path);
     if !p.is_absolute() || !p.is_file() {
-        return Err("找不到这个安装包".into());
+        return Err(tr("找不到这个安装包", "Installer not found").into());
     }
     let ext = p.extension().map(|x| x.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
@@ -53,7 +55,7 @@ fn installer_launch(path: &str) -> Result<Launch, String> {
             let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
             Ok(Launch { exe: std::path::Path::new(&win).join(r"System32\msiexec.exe"), args: format!(" /i \"{path}\""), msi: true, appx: None })
         }
-        _ => Err("只能追踪 .exe 或 .msi 安装包".into()),
+        _ => Err(tr("只能追踪 .exe 或 .msi 安装包", "Only .exe or .msi installers can be traced").into()),
     }
 }
 
@@ -65,7 +67,7 @@ pub async fn pick_installer(app: tauri::AppHandle) -> Result<Option<String>, Str
     tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || forced::pick(forced::Pick::Installer, owner)).join())
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|_| "打开选择对话框失败".to_string())?
+        .map_err(|_| tr("打开选择对话框失败", "Couldn't open the picker").to_string())?
 }
 
 #[derive(serde::Serialize)]
@@ -82,10 +84,10 @@ pub async fn trace_begin(app: tauri::AppHandle, path: String) -> Result<TraceBeg
         use tauri::Manager;
         let s3 = app.state::<Stage3>();
         if crate::xlock::cli_busy() {
-            return Err(crate::xlock::CLI_BUSY_MSG.to_string());
+            return Err(crate::xlock::cli_busy_msg());
         }
         if s3.session.lock().unwrap().is_some() || s3.batch.lock().unwrap().is_some() {
-            return Err("有一个卸载在进行，请先完成或关闭它".to_string());
+            return Err(tr("有一个卸载在进行，请先完成或关闭它", "An uninstall is in progress; finish or close it first").to_string());
         }
         let st = app.state::<StageTrace>();
         let launch = installer_launch(&path)?;
@@ -93,20 +95,20 @@ pub async fn trace_begin(app: tauri::AppHandle, path: String) -> Result<TraceBeg
         {
             let mut g = st.session.lock().unwrap();
             if g.is_some() {
-                return Err(TRACE_BUSY.into());
+                return Err(trace_busy());
             }
             *g = Some(TraceSession { installer: path, launch, before: None, items: Vec::new(), programs: Vec::new() });
         }
         st.cancel.store(false, Ordering::SeqCst);
         let before = crate::trace::shot::take();
         let mut g = st.session.lock().unwrap();
-        let s = g.as_mut().ok_or("已经取消了追踪")?;
+        let s = g.as_mut().ok_or(tr("已经取消了追踪", "The trace was cancelled"))?;
         s.before = Some(before);
         Ok(info)
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("开始追踪安装", &r, |t: &TraceBegin| t.command_line.clone());
+    crate::applog::result(tr("开始追踪安装", "Start traced install"), &r, |t: &TraceBegin| t.command_line.clone());
     r
 }
 
@@ -126,14 +128,14 @@ pub async fn trace_run(app: tauri::AppHandle) -> Result<TraceRun, String> {
         let st = app.state::<StageTrace>();
         let launch = {
             let g = st.session.lock().unwrap();
-            let s = g.as_ref().ok_or("没有进行中的追踪")?;
+            let s = g.as_ref().ok_or(tr("没有进行中的追踪", "No trace in progress"))?;
             if s.before.is_none() {
-                return Err("还没有记录安装前状态".to_string());
+                return Err(tr("还没有记录安装前状态", "The pre-install state hasn't been recorded yet").to_string());
             }
             s.launch.clone()
         };
         if st.running.swap(true, Ordering::SeqCst) {
-            return Err("安装包已经在运行".into());
+            return Err(tr("安装包已经在运行", "The installer is already running").into());
         }
         st.early.store(false, Ordering::SeqCst);
         st.cancel.store(false, Ordering::SeqCst);
@@ -142,7 +144,7 @@ pub async fn trace_run(app: tauri::AppHandle) -> Result<TraceRun, String> {
             Err(e) => {
                 st.running.store(false, Ordering::SeqCst);
                 *st.session.lock().unwrap() = None;
-                return Err(e.replace("卸载程序", "安装包"));
+                return Err(e.replace("卸载程序", "安装包").replace("uninstaller", "installer"));
             }
         };
         let t = std::time::Instant::now();
@@ -176,7 +178,7 @@ pub async fn trace_run(app: tauri::AppHandle) -> Result<TraceRun, String> {
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("安装包结束", &r, |t: &TraceRun| format!("{}，返回 {:?}", t.outcome, t.exit_code));
+    crate::applog::result(tr("安装包结束", "Installer finished"), &r, |t: &TraceRun| tf!("{}，返回 {:?}", "{}, returned {:?}", t.outcome, t.exit_code));
     r
 }
 
@@ -214,11 +216,11 @@ pub async fn trace_finish(app: tauri::AppHandle, state: tauri::State<'_, State>)
             use tauri::Manager;
             let st = app.state::<StageTrace>();
             if st.running.load(Ordering::SeqCst) {
-                return Err("安装包还在运行".to_string());
+                return Err(tr("安装包还在运行", "The installer is still running").to_string());
             }
             let before = {
                 let g = st.session.lock().unwrap();
-                g.as_ref().ok_or("没有进行中的追踪")?.before.clone().ok_or("还没有记录安装前状态")?
+                g.as_ref().ok_or(tr("没有进行中的追踪", "No trace in progress"))?.before.clone().ok_or(tr("还没有记录安装前状态", "The pre-install state hasn't been recorded yet"))?
             };
             let after = crate::trace::shot::take();
             let mut items = crate::trace::diff(&before, &after);
@@ -226,7 +228,7 @@ pub async fn trace_finish(app: tauri::AppHandle, state: tauri::State<'_, State>)
             crate::trace::assign_owners(&mut items, &programs);
             let suggested = crate::trace::suggest(&programs, &items);
             let mut g = st.session.lock().unwrap();
-            let s = g.as_mut().ok_or("已经取消了追踪")?;
+            let s = g.as_mut().ok_or(tr("已经取消了追踪", "The trace was cancelled"))?;
             s.items = items.clone();
             s.programs = programs.clone();
             Ok((TraceResult { items, programs, suggested }, after.programs))
@@ -247,11 +249,11 @@ pub async fn trace_save(app: tauri::AppHandle, program_id: String, unchecked: Ve
         use tauri::Manager;
         let st = app.state::<StageTrace>();
         let mut g = st.session.lock().unwrap();
-        let s = g.as_ref().ok_or("没有进行中的追踪")?;
-        let p = s.programs.iter().find(|p| p.id == program_id).ok_or("这个程序不是这次安装新出现的")?;
+        let s = g.as_ref().ok_or(tr("没有进行中的追踪", "No trace in progress"))?;
+        let p = s.programs.iter().find(|p| p.id == program_id).ok_or(tr("这个程序不是这次安装新出现的", "This program didn't appear with this install"))?;
         let items = crate::trace::finalize(&s.items, &p.id, &unchecked);
         let mut at = cleanup::journal::now_ms();
-        let dir = crate::trace::root().ok_or("找不到 LOCALAPPDATA")?;
+        let dir = crate::trace::root().ok_or(tr("找不到 LOCALAPPDATA", "LOCALAPPDATA not found"))?;
         while dir.join(format!("{at}.json")).exists() {
             at += 1;
         }
@@ -271,7 +273,7 @@ pub async fn trace_save(app: tauri::AppHandle, program_id: String, unchecked: Ve
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("保存追踪记录", &r, |id: &String| format!("{id}，关联程序 {log_pid}"));
+    crate::applog::result(tr("保存追踪记录", "Save trace record"), &r, |id: &String| tf!("{id}，关联程序 {log_pid}", "{id}, program {log_pid}"));
     r
 }
 

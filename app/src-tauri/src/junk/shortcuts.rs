@@ -3,6 +3,7 @@
 //! 只认本机固定磁盘上「确实不存在」的目标；U 盘、网络盘、没展开的变量、系统目录下的目标一律不算失效。
 //! 开机自启文件夹不在这里看（「孤儿项」页管它）。
 
+use crate::i18n::tr;
 use crate::footprint::caches::is_link;
 use crate::registry::paths::{PathState, Probe, classify};
 use std::path::{Component, Path, PathBuf};
@@ -103,15 +104,15 @@ pub fn target_of(lnk: &Path) -> Option<String> {
 /// 删除前的检查：是 .lnk，在桌面或开始菜单里（不是开机自启文件夹），路径上没有链接
 pub fn check(p: &Path, roots: &[PathBuf]) -> Result<(), String> {
     if !is_lnk(p) || !p.is_absolute() {
-        return Err("不是快捷方式".into());
+        return Err(tr("不是快捷方式", "Not a shortcut").into());
     }
     if p.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
-        return Err("路径里有 ..".into());
+        return Err(tr("路径里有 ..", "Path contains ..").into());
     }
     let key = |x: &Path| x.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase();
     let k = key(p);
     let Some(root) = roots.iter().find(|r| k.starts_with(&(key(r) + "\\"))) else {
-        return Err("不在桌面或开始菜单里".into());
+        return Err(tr("不在桌面或开始菜单里", "Not on the desktop or in the Start menu").into());
     };
     let mut cur = p.parent();
     while let Some(d) = cur {
@@ -119,12 +120,12 @@ pub fn check(p: &Path, roots: &[PathBuf]) -> Result<(), String> {
             break;
         }
         if is_link(d) || is_startup(d) {
-            return Err("路径里有链接或开机自启文件夹".into());
+            return Err(tr("路径里有链接或开机自启文件夹", "Path contains a link or the Startup folder").into());
         }
         cur = d.parent();
     }
     if is_link(p) || is_link(root) {
-        return Err("是符号链接".into());
+        return Err(tr("是符号链接", "Is a symbolic link").into());
     }
     Ok(())
 }

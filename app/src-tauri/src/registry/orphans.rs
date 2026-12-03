@@ -1,6 +1,7 @@
 //! 别的工具卸载后留下的键：SOFTWARE\厂商 或 SOFTWARE\厂商\产品 下有安装路径类的值，
 //! 这些路径全都不存在，而且名字和现在装着的任何程序都对不上。最高「中」，默认不选。
 
+use crate::i18n::tr;
 use super::{Candidate, Check, Group};
 use crate::cleanup::reg;
 use crate::inventory::parse::expand_env;
@@ -53,7 +54,7 @@ fn installed_pair(installed: &[Keys], publisher: &str, product: &str) -> bool {
 }
 
 fn cand(target: String, name: String, ps: Vec<String>, wow: bool) -> Candidate {
-    let mut c = Candidate::new(Group::Orphan, "键", LeftoverKind::RegKey, target, "安装目录已不存在，没有对应的已安装程序", Check::Paths { paths: ps, wow });
+    let mut c = Candidate::new(Group::Orphan, tr("键", "Key"), LeftoverKind::RegKey, target, tr("安装目录已不存在，没有对应的已安装程序", "Install folder is gone and no installed program matches"), Check::Paths { paths: ps, wow });
     c.name = Some(name);
     c.cap = Confidence::Medium;
     c

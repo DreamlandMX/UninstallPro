@@ -3,6 +3,7 @@
 //! 键用系统自带的 `reg export` 导出（格式与双击导入完全兼容）；单个值（如开机自启项）自己写 .reg。
 //! 路径一律是显示用的写法：HKLM\…、HKCU\…、HKCR\…；HKLM\SOFTWARE\WOW6432Node\… 直接按字面访问。
 
+use crate::i18n::tr;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
@@ -27,7 +28,7 @@ pub(crate) fn split(path: &str) -> Option<(winreg::HKEY, &'static str, &str)> {
 }
 
 pub fn open(path: &str, access: u32) -> std::io::Result<RegKey> {
-    let (h, _, sub) = split(path).ok_or_else(|| std::io::Error::other("无效的注册表路径"))?;
+    let (h, _, sub) = split(path).ok_or_else(|| std::io::Error::other(tr("无效的注册表路径", "Invalid registry path")))?;
     RegKey::predef(h).open_subkey_with_flags(sub, access | KEY_WOW64_64KEY)
 }
 
@@ -54,7 +55,7 @@ pub fn export_key(path: &str, file: &Path) -> Result<(), String> {
     run(Command::new("reg.exe").arg("export").arg(path).arg(file).arg("/y").arg("/reg:64"))?;
     let len = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
     if len < 10 {
-        return Err("备份文件是空的".into());
+        return Err(tr("备份文件是空的", "Backup file is empty").into());
     }
     Ok(())
 }
@@ -65,7 +66,7 @@ pub fn import(file: &Path) -> Result<(), String> {
 
 /// 把一个值写成 .reg（UTF-16 LE 带 BOM，和 regedit 导出的一样）
 pub fn export_value(key: &str, value: &str, file: &Path) -> Result<(), String> {
-    let (_, long, sub) = split(key).ok_or("无效的注册表路径")?;
+    let (_, long, sub) = split(key).ok_or(tr("无效的注册表路径", "Invalid registry path"))?;
     let k = open(key, KEY_READ).map_err(|e| e.to_string())?;
     let v = k.get_raw_value(value).map_err(|e| e.to_string())?;
     let text = format!(
@@ -107,7 +108,7 @@ pub fn export_many(items: &[(String, Option<String>)], file: &Path) -> Result<us
     }
     let _ = std::fs::remove_dir_all(&tmp);
     if n == 0 {
-        return Err("没有能导出的项".into());
+        return Err(tr("没有能导出的项", "Nothing to export").into());
     }
     if let Some(d) = file.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -148,7 +149,7 @@ pub fn preview(key: &str, only: Option<&str>, limit: usize) -> Result<(Vec<(Stri
             }
         };
         let data: String = if data.chars().count() > 300 { data.chars().take(300).chain(['…']).collect() } else { data };
-        vals.push((if name.is_empty() { "(默认)".into() } else { name }, data));
+        vals.push((if name.is_empty() { tr("(默认)", "(Default)").into() } else { name }, data));
     }
     let subkeys = if only.is_some() { 0 } else { k.enum_keys().count() };
     Ok((vals, total, subkeys))
@@ -184,7 +185,7 @@ fn hex(b: &[u8]) -> String {
 
 /// 删除整个键（含子键）。HKCR 是 HKLM 和 HKCU 的合并视图，两边都有时要删两次。
 pub fn delete_key(path: &str) -> Result<(), String> {
-    let (h, _, sub) = split(path).ok_or("无效的注册表路径")?;
+    let (h, _, sub) = split(path).ok_or(tr("无效的注册表路径", "Invalid registry path"))?;
     let (parent, name) = match sub.rsplit_once('\\') {
         Some((p, n)) => (Some(p), n),
         None => (None, sub),
@@ -200,7 +201,7 @@ pub fn delete_key(path: &str) -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("删除后仍然存在".into())
+    Err(tr("删除后仍然存在", "Still exists after deletion").into())
 }
 
 pub fn delete_value(key: &str, value: &str) -> Result<(), String> {

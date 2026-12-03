@@ -48,7 +48,7 @@ impl Running {
             );
             if let Err(e) = created {
                 let _ = CloseHandle(job);
-                return Err(format!("无法启动卸载程序：{}", e.message()));
+                return Err(tf!("无法启动卸载程序：{}", "Can't start the uninstaller: {}", e.message()));
             }
             if let Err(e) = AssignProcessToJobObject(job, pi.hProcess) {
                 // 放不进 Job（极少见）：照样运行，但只能等主进程

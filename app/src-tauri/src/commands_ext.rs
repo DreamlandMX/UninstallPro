@@ -14,7 +14,7 @@ pub async fn list_extensions() -> Result<Vec<Extension>, String> {
 pub async fn open_extension_page(uid: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let all = browser_ext::list();
-        let e = all.iter().find(|e| e.uid == uid).ok_or("找不到这个扩展，请刷新列表")?;
+        let e = all.iter().find(|e| e.uid == uid).ok_or(tr("找不到这个扩展，请刷新列表", "Extension not found; refresh the list"))?;
         browser_ext::open_manage(e)
     })
     .await
@@ -25,7 +25,7 @@ pub async fn open_extension_page(uid: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn remove_ext_policy(key: String, value: String) -> Result<Journal, String> {
     let r = tauri::async_runtime::spawn_blocking(move || browser_ext::remove_policy(&key, &value)).await.map_err(|e| e.to_string())?;
-    crate::applog::journal("删除扩展策略", &r);
+    crate::applog::journal(tr("删除扩展策略", "Remove extension policy"), &r);
     r
 }
 

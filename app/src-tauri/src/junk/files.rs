@@ -4,6 +4,7 @@
 //! 这里用一份很窄的白名单代替：只有下面列出的文件夹「里面」的东西、以及列出的单个文件可以删，
 //! 白名单每次删除前都按环境变量重新算，不信任扫描时传过来的路径。
 
+use crate::i18n::tr;
 use crate::footprint::caches::is_link;
 use crate::leftovers::orphan_files;
 use std::path::{Component, Path, PathBuf};
@@ -75,23 +76,23 @@ pub fn areas(r: &Roots) -> Vec<Area> {
     let some = |xs: Vec<Option<PathBuf>>| xs.into_iter().flatten().collect::<Vec<_>>();
 
     add(
-        AreaId::UserTemp, "用户临时文件",
-        "软件安装、解压、运行时临时放的文件，用完常常忘了删。只删 24 小时以前的。",
+        AreaId::UserTemp, tr("用户临时文件", "User temp files"),
+        tr("软件安装、解压、运行时临时放的文件，用完常常忘了删。只删 24 小时以前的。", "Files software leaves behind while installing, unpacking or running. Only files older than 24 hours are deleted."),
         some(vec![r.user_temp.clone()]), vec![], Some(MIN_AGE), &[], false,
     );
     add(
-        AreaId::WinTemp, "Windows 临时文件",
-        "系统和以管理员身份运行的程序留下的临时文件。只删 24 小时以前的。",
+        AreaId::WinTemp, tr("Windows 临时文件", "Windows temp files"),
+        tr("系统和以管理员身份运行的程序留下的临时文件。只删 24 小时以前的。", "Temporary files left by Windows and programs run as admin. Only files older than 24 hours are deleted."),
         some(vec![opt(&r.windows, "Temp")]), vec![], Some(MIN_AGE), &[], false,
     );
     add(
-        AreaId::UpdateCache, "Windows 更新下载缓存",
-        "Windows 更新下载的安装包，装完后就用不上了；如果还需要，Windows 会重新下载。只删 24 小时以前的。",
+        AreaId::UpdateCache, tr("Windows 更新下载缓存", "Windows Update download cache"),
+        tr("Windows 更新下载的安装包，装完后就用不上了；如果还需要，Windows 会重新下载。只删 24 小时以前的。", "Packages downloaded by Windows Update, unneeded once installed; Windows downloads them again if needed. Only files older than 24 hours are deleted."),
         some(vec![opt(&r.windows, r"SoftwareDistribution\Download")]), vec![], Some(MIN_AGE), &[], false,
     );
     add(
-        AreaId::ErrorReports, "错误报告",
-        "程序崩溃时 Windows 生成的错误报告，发给微软之后就没用了。",
+        AreaId::ErrorReports, tr("错误报告", "Error reports"),
+        tr("程序崩溃时 Windows 生成的错误报告，发给微软之后就没用了。", "Reports Windows creates when programs crash; useless once sent to Microsoft."),
         some(vec![
             opt(&r.program_data, r"Microsoft\Windows\WER\ReportArchive"),
             opt(&r.program_data, r"Microsoft\Windows\WER\ReportQueue"),
@@ -101,8 +102,8 @@ pub fn areas(r: &Roots) -> Vec<Area> {
         vec![], None, &[], false,
     );
     add(
-        AreaId::CrashDumps, "系统崩溃转储",
-        "蓝屏时保存的内存转储，只在排查蓝屏原因时有用，往往很大。",
+        AreaId::CrashDumps, tr("系统崩溃转储", "System crash dumps"),
+        tr("蓝屏时保存的内存转储，只在排查蓝屏原因时有用，往往很大。", "Memory dumps saved on a blue screen; only useful for diagnosing it, and often large."),
         some(vec![opt(&r.windows, "Minidump")]),
         some(vec![opt(&r.windows, "MEMORY.DMP")]),
         None, &[], false,
@@ -121,18 +122,18 @@ pub fn areas(r: &Roots) -> Vec<Area> {
         })
         .unwrap_or_default();
     add(
-        AreaId::Thumbnails, "缩略图缓存",
-        "资源管理器为图片、视频预先生成的小图。删掉后打开文件夹时会重新生成，第一次会稍慢。",
+        AreaId::Thumbnails, tr("缩略图缓存", "Thumbnail cache"),
+        tr("资源管理器为图片、视频预先生成的小图。删掉后打开文件夹时会重新生成，第一次会稍慢。", "Small previews File Explorer makes for images and videos. They're rebuilt when you open a folder, a bit slower the first time."),
         vec![], thumbs, None, &[], false,
     );
     add(
-        AreaId::RecentFiles, "最近打开的文件列表",
-        "资源管理器「快速访问」和开始菜单里「最近使用」的记录（只是快捷方式，不会删到文件本身）。",
+        AreaId::RecentFiles, tr("最近打开的文件列表", "Recent files list"),
+        tr("资源管理器「快速访问」和开始菜单里「最近使用」的记录（只是快捷方式，不会删到文件本身）。", "Recent items in File Explorer Quick access and the Start menu (shortcuts only; the files themselves aren't deleted)."),
         some(vec![opt(&r.app_data, r"Microsoft\Windows\Recent")]), vec![], None, &["lnk"], true,
     );
     add(
-        AreaId::JumpLists, "任务栏跳转列表",
-        "右键任务栏图标时显示的最近打开记录。",
+        AreaId::JumpLists, tr("任务栏跳转列表", "Taskbar jump lists"),
+        tr("右键任务栏图标时显示的最近打开记录。", "Recent items shown when you right-click a taskbar icon."),
         some(vec![
             opt(&r.app_data, r"Microsoft\Windows\Recent\AutomaticDestinations"),
             opt(&r.app_data, r"Microsoft\Windows\Recent\CustomDestinations"),
@@ -196,15 +197,15 @@ fn key(p: &Path) -> String {
 /// 路径里不能有 `..`，从位置往下每一级都不能是链接（不跟进链接删到别处）。
 pub fn check(p: &Path, areas: &[Area]) -> Result<(), String> {
     if !p.is_absolute() || p.to_string_lossy().starts_with(r"\\") {
-        return Err("不是本机的完整路径".into());
+        return Err(tr("不是本机的完整路径", "Not a full local path").into());
     }
     if p.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
-        return Err("路径里有 ..".into());
+        return Err(tr("路径里有 ..", "Path contains ..").into());
     }
     let k = key(p);
     for a in areas {
         if a.files.iter().any(|f| key(f) == k) {
-            return if is_link(p) { Err("是符号链接".into()) } else { Ok(()) };
+            return if is_link(p) { Err(tr("是符号链接", "Is a symbolic link").into()) } else { Ok(()) };
         }
         for d in &a.dirs {
             let dk = key(d);
@@ -212,7 +213,7 @@ pub fn check(p: &Path, areas: &[Area]) -> Result<(), String> {
                 continue;
             }
             if is_link(d) {
-                return Err("垃圾文件夹本身是链接".into());
+                return Err(tr("垃圾文件夹本身是链接", "The junk folder itself is a link").into());
             }
             let rel = &p.to_string_lossy()[d.to_string_lossy().trim_end_matches(['\\', '/']).len() + 1..];
             let parts: Vec<&str> = rel.split(['\\', '/']).filter(|s| !s.is_empty()).collect();
@@ -227,13 +228,13 @@ pub fn check(p: &Path, areas: &[Area]) -> Result<(), String> {
             for part in &parts[..parts.len() - 1] {
                 cur.push(part);
                 if is_link(&cur) {
-                    return Err("路径里有符号链接或目录联接".into());
+                    return Err(tr("路径里有符号链接或目录联接", "Path contains a symbolic link or junction").into());
                 }
             }
             return Ok(());
         }
     }
-    Err("不在垃圾清理允许的位置里".into())
+    Err(tr("不在垃圾清理允许的位置里", "Not in a location junk cleanup may touch").into())
 }
 
 #[cfg(test)]

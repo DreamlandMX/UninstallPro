@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { NAV_MAIN, NAV_TOOLS, NAV_FOOT, type NavItem, type ViewId } from "./nav";
   import { store, countBy } from "./inventory.svelte";
@@ -15,11 +16,11 @@
 
 {#snippet item(n: NavItem)}
   <button class="nav" class:on={current === n.id} onclick={() => (current = n.id)}>
-    <Icon name={n.icon} />{n.label}
+    <Icon name={n.icon} />{t(n.label, n.en)}
     {#if store.loaded && COUNT[n.id]}<span class="n">{countBy(COUNT[n.id]!)}</span>{/if}
     {#if n.id === "registry" && reg.scannedAt !== null && !reg.journal}<span class="n">{reg.findings.length}</span>{/if}
     {#if n.id === "orphans" && orphans.scannedAt !== null && !orphans.journal}<span class="n">{orphans.items.length}</span>{/if}
-    {#if n.id === "settings" && hasAppUpdate()}<span class="new">新版本</span>{/if}
+    {#if n.id === "settings" && hasAppUpdate()}<span class="new">{t("新版本", "New")}</span>{/if}
   </button>
 {/snippet}
 

@@ -3,6 +3,7 @@
 //!
 //! 如果它其实属于某个已安装的程序，就不强制，交给那个程序的正常卸载。
 
+use crate::i18n::tr;
 use crate::inventory::model::{Category, IconSource, Kind, Scope};
 use crate::inventory::{parse, Program};
 use crate::safety;
@@ -101,34 +102,34 @@ pub enum Decision {
 pub fn decide(target: &Path, is_dir: bool, owners: &[Owner], self_dir: &str, protected: &[PathBuf]) -> Result<Decision, String> {
     let t = key(&target.to_string_lossy());
     if t.len() <= 3 {
-        return Err("不能选整个磁盘".into());
+        return Err(tr("不能选整个磁盘", "A whole drive can't be chosen").into());
     }
     if safety::is_under_windows(target) {
-        return Err("这是 Windows 系统里的文件，不能强制卸载".into());
+        return Err(tr("这是 Windows 系统里的文件，不能强制卸载", "This is a Windows system file and can't be force-removed").into());
     }
     // 属于某个已安装的程序：取最深的那个
     if let Some(o) = owners.iter().filter(|o| under(&t, &o.dir_key)).max_by_key(|o| o.dir_key.len()) {
         if o.is_self {
-            return Err("这是 UninstallPro 自己的文件".into());
+            return Err(tr("这是 UninstallPro 自己的文件", "This is UninstallPro's own file").into());
         }
         return Ok(Decision::Matched { id: o.id.clone(), name: o.name.clone() });
     }
     let dir = if is_dir {
         target.to_path_buf()
     } else {
-        parse::guess_dir_from_exe(target).ok_or("认不出它的安装文件夹（它在系统目录或安装包缓存里）")?
+        parse::guess_dir_from_exe(target).ok_or(tr("认不出它的安装文件夹（它在系统目录或安装包缓存里）", "Its install folder can't be identified (it's in a system folder or installer cache)"))?
     };
     let d = key(&dir.to_string_lossy());
     if safety::is_protected_with(&dir, protected) || safety::is_under_windows(&dir) {
-        return Err(format!("{} 是系统或公共文件夹，不能整个清理。请选程序自己的文件夹或 exe", dir.display()));
+        return Err(tf!("{} 是系统或公共文件夹，不能整个清理。请选程序自己的文件夹或 exe", "{} is a system or shared folder and can't be cleaned as a whole. Choose the program's own folder or exe", dir.display()));
     }
     let me = key(self_dir);
     if !me.is_empty() && (under(&d, &me) || under(&me, &d)) {
-        return Err("这里面有 UninstallPro 自己，不能清理".into());
+        return Err(tr("这里面有 UninstallPro 自己，不能清理", "This contains UninstallPro itself and can't be cleaned").into());
     }
     // 文件夹里装着别的已安装程序：清理会连带删掉它
     if let Some(o) = owners.iter().find(|o| under(&o.dir_key, &d)) {
-        return Err(format!("这个文件夹里装着「{}」，请在程序列表里卸载它，或选更具体的文件夹", o.name));
+        return Err(tf!("这个文件夹里装着「{}」，请在程序列表里卸载它，或选更具体的文件夹", "\"{}\" is installed in this folder; uninstall it from the program list, or choose a more specific folder", o.name));
     }
     Ok(Decision::Dir(dir))
 }
@@ -157,26 +158,26 @@ pub fn resolve(input: &ForceInput, programs: &[Program]) -> Result<ForcedTarget,
         ForceInput::Folder { path } => {
             let p = PathBuf::from(path);
             if !p.is_dir() {
-                return Err(format!("找不到文件夹 {path}"));
+                return Err(tf!("找不到文件夹 {path}", "Folder not found: {path}"));
             }
             (p, true)
         }
         ForceInput::File { path } => {
             let mut p = PathBuf::from(path);
             if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
-                let t = crate::links::startup::resolve_lnk(&p).ok_or("读不出这个快捷方式指向哪里")?;
+                let t = crate::links::startup::resolve_lnk(&p).ok_or(tr("读不出这个快捷方式指向哪里", "Can't read where this shortcut points"))?;
                 p = PathBuf::from(t);
             }
             if !p.is_file() {
-                return Err(format!("找不到文件 {}", p.display()));
+                return Err(tf!("找不到文件 {}", "File not found: {}", p.display()));
             }
             (p, false)
         }
         ForceInput::Process { pid } => {
             if *pid <= 4 || *pid == std::process::id() {
-                return Err("不能选这个进程".into());
+                return Err(tr("不能选这个进程", "This process can't be chosen").into());
             }
-            let p = process_path(*pid).ok_or("读不到这个进程的文件位置（可能已经退出，或者是系统进程）")?;
+            let p = process_path(*pid).ok_or(tr("读不到这个进程的文件位置（可能已经退出，或者是系统进程）", "Can't read this process's file location (it may have exited, or it's a system process)"))?;
             (PathBuf::from(p), false)
         }
     };
@@ -450,28 +451,30 @@ pub fn pick(kind: Pick, owner: Option<isize>) -> Result<Option<String>, String> 
     use windows::Win32::UI::Shell::{
         FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
     };
-    use windows::core::w;
+    use windows::core::{HSTRING, PCWSTR, w};
+    let h = |zh: &'static str, en: &'static str| HSTRING::from(tr(zh, en));
+    let (installers, all_files, programs) = (h("安装包", "Installers"), h("所有文件", "All files"), h("程序和快捷方式", "Programs and shortcuts"));
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).map_err(|e| e.to_string())?;
         let mut opts = d.GetOptions().map_err(|e| e.to_string())? | FOS_FORCEFILESYSTEM;
         if kind == Pick::Folder {
             opts |= FOS_PICKFOLDERS;
-            let _ = d.SetTitle(w!("选择程序的安装文件夹"));
+            let _ = d.SetTitle(&h("选择程序的安装文件夹", "Choose the program's install folder"));
         } else if kind == Pick::Installer {
-            let _ = d.SetTitle(w!("选择要安装的安装包"));
+            let _ = d.SetTitle(&h("选择要安装的安装包", "Choose an installer to run"));
             let specs = [
-                COMDLG_FILTERSPEC { pszName: w!("安装包"), pszSpec: w!("*.exe;*.msi") },
-                COMDLG_FILTERSPEC { pszName: w!("所有文件"), pszSpec: w!("*.*") },
+                COMDLG_FILTERSPEC { pszName: PCWSTR(installers.as_ptr()), pszSpec: w!("*.exe;*.msi") },
+                COMDLG_FILTERSPEC { pszName: PCWSTR(all_files.as_ptr()), pszSpec: w!("*.*") },
             ];
             let _ = d.SetFileTypes(&specs);
         } else {
             // 选快捷方式时拿到 .lnk 本身，由我们自己解析
             opts |= FOS_NODEREFERENCELINKS;
-            let _ = d.SetTitle(w!("选择程序的 exe 或快捷方式"));
+            let _ = d.SetTitle(&h("选择程序的 exe 或快捷方式", "Choose the program's exe or shortcut"));
             let specs = [
-                COMDLG_FILTERSPEC { pszName: w!("程序和快捷方式"), pszSpec: w!("*.exe;*.lnk") },
-                COMDLG_FILTERSPEC { pszName: w!("所有文件"), pszSpec: w!("*.*") },
+                COMDLG_FILTERSPEC { pszName: PCWSTR(programs.as_ptr()), pszSpec: w!("*.exe;*.lnk") },
+                COMDLG_FILTERSPEC { pszName: PCWSTR(all_files.as_ptr()), pszSpec: w!("*.*") },
             ];
             let _ = d.SetFileTypes(&specs);
         }

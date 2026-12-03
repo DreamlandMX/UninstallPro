@@ -1,5 +1,6 @@
 //! 开机自启：Run / RunOnce 注册表项 + 启动文件夹里的快捷方式。
 
+use crate::i18n::tr;
 use super::{LinkItem, LinkKind, target_of};
 use std::path::{Path, PathBuf};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IPersistFile, STGM_READ};
@@ -29,7 +30,7 @@ pub fn list() -> Vec<LinkItem> {
                     name: name.clone(),
                     target,
                     location: format!(r"{shown}\Microsoft\Windows\CurrentVersion\{sub}\{name}"),
-                    note: (sub == "RunOnce").then(|| "仅下次".to_string()),
+                    note: (sub == "RunOnce").then(|| tr("仅下次", "Next startup only").to_string()),
                 });
             }
         }
@@ -50,7 +51,7 @@ pub fn list() -> Vec<LinkItem> {
                 name: p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
                 target,
                 location: p.to_string_lossy().into_owned(),
-                note: Some("启动文件夹".into()),
+                note: Some(tr("启动文件夹", "Startup folder").into()),
             });
         }
     }

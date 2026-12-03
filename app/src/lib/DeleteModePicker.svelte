@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   // 删除方式：永久删除（默认）/ 移到回收站。选择会记住，各清理页共用。
   import { prefs, setDeleteMode } from "./prefs.svelte";
 
   let { disabled = false }: { disabled?: boolean } = $props();
 </script>
 
-<div class="seg" role="radiogroup" aria-label="删除方式">
-  <button role="radio" aria-checked={prefs.deleteMode === "permanent"} class:on={prefs.deleteMode === "permanent"} {disabled} onclick={() => setDeleteMode("permanent")}>永久删除</button>
-  <button role="radio" aria-checked={prefs.deleteMode === "recycle"} class:on={prefs.deleteMode === "recycle"} {disabled} onclick={() => setDeleteMode("recycle")}>移到回收站</button>
+<div class="seg" role="radiogroup" aria-label={t("删除方式", "How to delete")}>
+  <button role="radio" aria-checked={prefs.deleteMode === "permanent"} class:on={prefs.deleteMode === "permanent"} {disabled} onclick={() => setDeleteMode("permanent")}>{t("永久删除", "Delete permanently")}</button>
+  <button role="radio" aria-checked={prefs.deleteMode === "recycle"} class:on={prefs.deleteMode === "recycle"} {disabled} onclick={() => setDeleteMode("recycle")}>{t("移到回收站", "Move to Recycle Bin")}</button>
 </div>
 
 <style>

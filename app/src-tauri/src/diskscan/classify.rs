@@ -1,6 +1,7 @@
 //! 扫描结果的解释：每个文件夹 / 文件是什么、建议删不删、为什么不能在这里删；
 //! 整盘分成 程序 / 用户文件 / 可以清理 / 系统 / 其他；按扩展名归成十来类。
 
+use crate::i18n::tr;
 use super::{ExtStat, ScanResult};
 use crate::cleanup::guard;
 use serde::Serialize;
@@ -95,27 +96,27 @@ impl Known {
     }
 }
 
-const SHELL_FOLDERS: &[(&str, &str)] = &[
-    ("desktop", "桌面上的文件"),
-    ("documents", "文档"),
-    ("downloads", "下载的文件，常有装完就没用的安装包"),
-    ("pictures", "图片"),
-    ("videos", "视频"),
-    ("music", "音乐"),
-    ("onedrive", "OneDrive 同步的文件，删了云端也会删"),
-    ("saved games", "游戏存档"),
-    ("favorites", "收藏夹"),
-    ("contacts", "联系人"),
-    ("links", "快速访问链接"),
-    ("searches", "保存的搜索"),
-    ("3d objects", "3D 对象"),
+const SHELL_FOLDERS: &[(&str, (&str, &str))] = &[
+    ("desktop", ("桌面上的文件", "Files on the desktop")),
+    ("documents", ("文档", "Documents")),
+    ("downloads", ("下载的文件，常有装完就没用的安装包", "Downloads, often holding installers you no longer need")),
+    ("pictures", ("图片", "Pictures")),
+    ("videos", ("视频", "Videos")),
+    ("music", ("音乐", "Music")),
+    ("onedrive", ("OneDrive 同步的文件，删了云端也会删", "Files synced by OneDrive; deleting them also deletes them in the cloud")),
+    ("saved games", ("游戏存档", "Saved games")),
+    ("favorites", ("收藏夹", "Favorites")),
+    ("contacts", ("联系人", "Contacts")),
+    ("links", ("快速访问链接", "Quick access links")),
+    ("searches", ("保存的搜索", "Saved searches")),
+    ("3d objects", ("3D 对象", "3D Objects")),
 ];
 
-const ROOT_FILES: &[(&str, &str, Rec)] = &[
-    ("pagefile.sys", "虚拟内存文件，由 Windows 管理", Rec::No),
-    ("swapfile.sys", "商店应用用的虚拟内存，由 Windows 管理", Rec::No),
-    ("hiberfil.sys", "休眠文件；不用休眠的话可以用 powercfg /h off 关掉休眠去掉它", Rec::Mid),
-    ("dumpstack.log.tmp", "系统崩溃记录用的临时文件", Rec::No),
+const ROOT_FILES: &[(&str, (&str, &str), Rec)] = &[
+    ("pagefile.sys", ("虚拟内存文件，由 Windows 管理", "Virtual memory file managed by Windows"), Rec::No),
+    ("swapfile.sys", ("商店应用用的虚拟内存，由 Windows 管理", "Virtual memory for Store apps, managed by Windows"), Rec::No),
+    ("hiberfil.sys", ("休眠文件；不用休眠的话可以用 powercfg /h off 关掉休眠去掉它", "Hibernation file; if you don't use hibernation, run powercfg /h off to remove it"), Rec::Mid),
+    ("dumpstack.log.tmp", ("系统崩溃记录用的临时文件", "Temporary file used to record system crashes"), Rec::No),
 ];
 
 /// 一个文件夹或文件是什么
@@ -130,16 +131,16 @@ pub fn explain(path: &Path, is_file: bool, k: &Known) -> Explain {
 
     if let Some(c) = k.cleanable.iter().find(|c| c.0 == s) {
         e.cleanable_id = Some(c.1);
-        let t = if c.2 { "缓存，删了会自己重新生成" } else { "已卸载软件留下的文件夹" };
+        let t = if c.2 { tr("缓存，删了会自己重新生成", "Cache; recreated automatically if deleted") } else { tr("已卸载软件留下的文件夹", "Folder left by uninstalled software") };
         set(&mut e, t, Some(Rec::Ok));
         return e;
     }
     if let Some(i) = k.install_of(&s) {
         if i.0 == s {
             e.program_id = Some(i.1.clone());
-            set(&mut e, &format!("「{}」的安装目录，到「所有程序」里卸载", i.2), Some(Rec::Mid));
+            set(&mut e, &tf!("「{}」的安装目录，到「所有程序」里卸载", "Install folder of \"{}\"; uninstall it from All programs", i.2), Some(Rec::Mid));
         } else {
-            set(&mut e, &format!("「{}」的一部分", i.2), Some(Rec::No));
+            set(&mut e, &tf!("「{}」的一部分", "Part of \"{}\"", i.2), Some(Rec::No));
         }
         return e;
     }
@@ -149,22 +150,22 @@ pub fn explain(path: &Path, is_file: bool, k: &Known) -> Explain {
     if parent == k.root {
         if is_file {
             if let Some((_, t, r)) = ROOT_FILES.iter().find(|x| x.0 == name) {
-                set(&mut e, t, Some(*r));
+                set(&mut e, tr(t.0, t.1), Some(*r));
                 return e;
             }
         }
         let t: Option<(&str, Rec)> = match name.as_str() {
-            "$recycle.bin" => Some(("回收站；在桌面上清空回收站即可", Rec::Mid)),
-            "system volume information" => Some(("系统还原点和卷影副本，由 Windows 管理", Rec::No)),
-            "recovery" | "$winreagent" => Some(("Windows 恢复环境，不能删", Rec::No)),
-            "windows.old" => Some(("旧版 Windows 的备份，用系统自带的「磁盘清理」删除", Rec::Mid)),
-            "$windows.~bt" | "$windows.~ws" => Some(("Windows 升级留下的临时文件，用「磁盘清理」删除", Rec::Mid)),
-            "perflogs" => Some(("系统性能日志，通常是空的", Rec::Mid)),
-            "msocache" => Some(("Office 安装缓存，删了修复 Office 时要原安装包", Rec::Mid)),
-            "intel" | "amd" | "nvidia" => Some(("显卡 / 芯片驱动安装时解压的文件，通常可以删", Rec::Mid)),
-            "inetpub" => Some(("IIS 网站文件夹，Windows 更新会自动建，空的", Rec::No)),
-            "programdata" => Some(("程序的共享数据，删之前先确认是哪个程序的", Rec::Mid)),
-            "users" => Some(("所有用户的文件夹", Rec::No)),
+            "$recycle.bin" => Some((tr("回收站；在桌面上清空回收站即可", "Recycle Bin; empty it from the desktop"), Rec::Mid)),
+            "system volume information" => Some((tr("系统还原点和卷影副本，由 Windows 管理", "Restore points and shadow copies, managed by Windows"), Rec::No)),
+            "recovery" | "$winreagent" => Some((tr("Windows 恢复环境，不能删", "Windows Recovery Environment; don't delete"), Rec::No)),
+            "windows.old" => Some((tr("旧版 Windows 的备份，用系统自带的「磁盘清理」删除", "Backup of the previous Windows; remove it with Disk Cleanup"), Rec::Mid)),
+            "$windows.~bt" | "$windows.~ws" => Some((tr("Windows 升级留下的临时文件，用「磁盘清理」删除", "Temporary files from a Windows upgrade; remove them with Disk Cleanup"), Rec::Mid)),
+            "perflogs" => Some((tr("系统性能日志，通常是空的", "System performance logs, usually empty"), Rec::Mid)),
+            "msocache" => Some((tr("Office 安装缓存，删了修复 Office 时要原安装包", "Office install cache; without it, repairing Office needs the original installer"), Rec::Mid)),
+            "intel" | "amd" | "nvidia" => Some((tr("显卡 / 芯片驱动安装时解压的文件，通常可以删", "Files unpacked by graphics or chipset driver installers; usually safe to delete"), Rec::Mid)),
+            "inetpub" => Some((tr("IIS 网站文件夹，Windows 更新会自动建，空的", "IIS web folder created by Windows Update; empty"), Rec::No)),
+            "programdata" => Some((tr("程序的共享数据，删之前先确认是哪个程序的", "Shared program data; check which program it belongs to before deleting"), Rec::Mid)),
+            "users" => Some((tr("所有用户的文件夹", "Folders of all users"), Rec::No)),
             _ => None,
         };
         if let Some((t, r)) = t {
@@ -177,16 +178,16 @@ pub fn explain(path: &Path, is_file: bool, k: &Known) -> Explain {
     if at_or_under(&s, &k.windows) {
         let rel = s[k.windows.len()..].trim_start_matches('\\');
         let (t, r) = match rel {
-            "" => ("Windows 系统文件，不能删", Rec::No),
-            "winsxs" => ("系统组件备份，只能用系统自带的「磁盘清理」瘦身", Rec::No),
-            "system32" | "syswow64" => ("系统核心，不能删", Rec::No),
-            "installer" => ("已安装程序的安装缓存，删了会导致程序无法卸载或修复", Rec::No),
-            "softwaredistribution" => ("Windows 更新的下载缓存，用「磁盘清理」清理", Rec::Mid),
-            "temp" => ("系统临时文件，可在「垃圾清理」里清", Rec::Ok),
-            "logs" => ("系统日志", Rec::Mid),
-            "fonts" => ("字体", Rec::No),
-            "assembly" | "microsoft.net" => (".NET 组件，不能删", Rec::No),
-            _ => ("Windows 的一部分，不能在这里删", Rec::No),
+            "" => (tr("Windows 系统文件，不能删", "Windows system files; don't delete"), Rec::No),
+            "winsxs" => (tr("系统组件备份，只能用系统自带的「磁盘清理」瘦身", "Component store; shrink it only with Disk Cleanup"), Rec::No),
+            "system32" | "syswow64" => (tr("系统核心，不能删", "Core of Windows; don't delete"), Rec::No),
+            "installer" => (tr("已安装程序的安装缓存，删了会导致程序无法卸载或修复", "Install cache of installed programs; deleting it breaks uninstall and repair"), Rec::No),
+            "softwaredistribution" => (tr("Windows 更新的下载缓存，用「磁盘清理」清理", "Windows Update download cache; clean it with Disk Cleanup"), Rec::Mid),
+            "temp" => (tr("系统临时文件，可在「垃圾清理」里清", "System temp files; clean them in Junk cleanup"), Rec::Ok),
+            "logs" => (tr("系统日志", "System logs"), Rec::Mid),
+            "fonts" => (tr("字体", "Fonts"), Rec::No),
+            "assembly" | "microsoft.net" => (tr(".NET 组件，不能删", ".NET components; don't delete"), Rec::No),
+            _ => (tr("Windows 的一部分，不能在这里删", "Part of Windows; can't be deleted here"), Rec::No),
         };
         set(&mut e, t, Some(r));
         return e;
@@ -195,12 +196,12 @@ pub fn explain(path: &Path, is_file: bool, k: &Known) -> Explain {
     // Program Files
     if let Some(pf) = k.program_files.iter().find(|pf| at_or_under(&s, pf)) {
         if &s == pf {
-            let bits = if pf.ends_with("(x86)") { "32 位" } else { "" };
-            set(&mut e, &format!("已安装的{bits}程序，到「所有程序」里卸载"), Some(Rec::Mid));
+            let bits = if pf.ends_with("(x86)") { tr("32 位", " 32-bit") } else { "" };
+            set(&mut e, &tf!("已安装的{bits}程序，到「所有程序」里卸载", "Installed{bits} programs; uninstall them from All programs"), Some(Rec::Mid));
         } else if name == "windowsapps" {
-            set(&mut e, "商店应用，由 Windows 管理，到「所有程序」里卸载", Some(Rec::No));
+            set(&mut e, tr("商店应用，由 Windows 管理，到「所有程序」里卸载", "Store apps, managed by Windows; uninstall them from All programs"), Some(Rec::No));
         } else if parent == pf.as_str() {
-            set(&mut e, "不在已安装列表里的程序文件夹；可能是便携软件或卸载残留", Some(Rec::Mid));
+            set(&mut e, tr("不在已安装列表里的程序文件夹；可能是便携软件或卸载残留", "Program folder not in the installed list; maybe portable software or uninstall leftovers"), Some(Rec::Mid));
         }
         return e;
     }
@@ -210,19 +211,19 @@ pub fn explain(path: &Path, is_file: bool, k: &Known) -> Explain {
         let rel: Vec<&str> = s[k.users.len() + 1..].split('\\').collect();
         let mine = at_or_under(&s, &k.home) && !k.home.is_empty();
         let t: Option<(String, Option<Rec>)> = match rel.as_slice() {
-            ["public"] => Some(("所有用户共用的文件夹".into(), None)),
-            ["default"] | ["default user"] | ["all users"] => Some(("新用户的模板，不能删".into(), Some(Rec::No))),
-            [u] => Some((if mine { "你的用户文件夹".into() } else { format!("用户 {u} 的文件夹") }, None)),
-            [_, "appdata"] => Some(("程序的数据和设置".into(), None)),
-            [_, "appdata", "local"] => Some(("程序的本地数据和缓存".into(), None)),
-            [_, "appdata", "roaming"] => Some(("程序的设置和数据".into(), None)),
-            [_, "appdata", "locallow"] => Some(("低权限程序的数据（多为游戏和浏览器插件）".into(), None)),
-            [_, "appdata", "local", "temp"] => Some(("临时文件，可在「垃圾清理」里清".into(), Some(Rec::Ok))),
-            [_, "appdata", "local", "packages"] => Some(("商店应用的数据".into(), Some(Rec::No))),
+            ["public"] => Some((tr("所有用户共用的文件夹", "Folder shared by all users").into(), None)),
+            ["default"] | ["default user"] | ["all users"] => Some((tr("新用户的模板，不能删", "Template for new users; don't delete").into(), Some(Rec::No))),
+            [u] => Some((if mine { tr("你的用户文件夹", "Your user folder").into() } else { tf!("用户 {u} 的文件夹", "Folder of user {u}") }, None)),
+            [_, "appdata"] => Some((tr("程序的数据和设置", "Program data and settings").into(), None)),
+            [_, "appdata", "local"] => Some((tr("程序的本地数据和缓存", "Local program data and caches").into(), None)),
+            [_, "appdata", "roaming"] => Some((tr("程序的设置和数据", "Program settings and data").into(), None)),
+            [_, "appdata", "locallow"] => Some((tr("低权限程序的数据（多为游戏和浏览器插件）", "Data of low-integrity programs (mostly games and browser plug-ins)").into(), None)),
+            [_, "appdata", "local", "temp"] => Some((tr("临时文件，可在「垃圾清理」里清", "Temp files; clean them in Junk cleanup").into(), Some(Rec::Ok))),
+            [_, "appdata", "local", "packages"] => Some((tr("商店应用的数据", "Store app data").into(), Some(Rec::No))),
             [_, "appdata", "local", "microsoft"] | [_, "appdata", "roaming", "microsoft"] => {
-                Some(("Windows 和微软软件的数据".into(), Some(Rec::No)))
+                Some((tr("Windows 和微软软件的数据", "Data of Windows and Microsoft software").into(), Some(Rec::No)))
             }
-            [_, f] => SHELL_FOLDERS.iter().find(|x| x.0 == *f).map(|x| (x.1.to_string(), None)),
+            [_, f] => SHELL_FOLDERS.iter().find(|x| x.0 == *f).map(|x| (tr(x.1.0, x.1.1).to_string(), None)),
             _ => None,
         };
         if let Some((t, r)) = t {
@@ -234,13 +235,13 @@ pub fn explain(path: &Path, is_file: bool, k: &Known) -> Explain {
     // 任何位置都适用的规则
     if !is_file {
         let t: Option<(&str, Rec)> = match name.as_str() {
-            "node_modules" => Some(("Node.js 依赖，在项目里重新 npm install 就能恢复", Rec::Ok)),
-            "__pycache__" => Some(("Python 编译缓存，会自动重新生成", Rec::Ok)),
-            ".gradle" | ".m2" | ".nuget" | ".cargo" | ".rustup" | "go" => Some(("开发工具的依赖缓存，删了要重新下载", Rec::Mid)),
-            "target" | "build" | "dist" | "obj" => Some(("编译输出（如果这是代码项目），可以重新生成", Rec::Mid)),
-            "cache" | "caches" | ".cache" | "cache2" | "code cache" | "gpucache" => Some(("缓存，删了会自己重新生成", Rec::Ok)),
-            "crashdumps" | "crashpad" | "crash reports" => Some(("崩溃记录，可以删", Rec::Ok)),
-            "logs" | "log" => Some(("日志", Rec::Mid)),
+            "node_modules" => Some((tr("Node.js 依赖，在项目里重新 npm install 就能恢复", "Node.js dependencies; npm install in the project restores them"), Rec::Ok)),
+            "__pycache__" => Some((tr("Python 编译缓存，会自动重新生成", "Python bytecode cache; recreated automatically"), Rec::Ok)),
+            ".gradle" | ".m2" | ".nuget" | ".cargo" | ".rustup" | "go" => Some((tr("开发工具的依赖缓存，删了要重新下载", "Developer tool dependency cache; redownloaded if deleted"), Rec::Mid)),
+            "target" | "build" | "dist" | "obj" => Some((tr("编译输出（如果这是代码项目），可以重新生成", "Build output (if this is a code project); can be rebuilt"), Rec::Mid)),
+            "cache" | "caches" | ".cache" | "cache2" | "code cache" | "gpucache" => Some((tr("缓存，删了会自己重新生成", "Cache; recreated automatically if deleted"), Rec::Ok)),
+            "crashdumps" | "crashpad" | "crash reports" => Some((tr("崩溃记录，可以删", "Crash records; safe to delete"), Rec::Ok)),
+            "logs" | "log" => Some((tr("日志", "Logs"), Rec::Mid)),
             _ => None,
         };
         if let Some((t, r)) = t {
@@ -251,14 +252,14 @@ pub fn explain(path: &Path, is_file: bool, k: &Known) -> Explain {
     let in_downloads = s.contains("\\downloads\\");
     let ext = super::ext_of(&name);
     let t: Option<(&str, Rec)> = match ext.as_str() {
-        ".iso" | ".img" | ".esd" | ".wim" => Some(("系统或软件镜像，装完通常可以删", Rec::Ok)),
-        ".vhd" | ".vhdx" | ".vmdk" | ".vdi" | ".qcow2" => Some(("虚拟机磁盘，删了虚拟机里的东西就没了", Rec::No)),
-        ".exe" | ".msi" | ".msix" | ".appx" if in_downloads => Some(("安装包，装完通常可以删", Rec::Ok)),
-        ".zip" | ".rar" | ".7z" | ".tar" | ".gz" if in_downloads => Some(("压缩包，解压后通常可以删", Rec::Mid)),
-        ".dmp" | ".mdmp" | ".hdmp" => Some(("崩溃转储，可以删", Rec::Ok)),
-        ".log" | ".etl" => Some(("日志", Rec::Mid)),
-        ".tmp" | ".temp" | ".bak" | ".old" => Some(("临时或备份文件", Rec::Mid)),
-        ".pst" | ".ost" => Some(("Outlook 邮件数据", Rec::No)),
+        ".iso" | ".img" | ".esd" | ".wim" => Some((tr("系统或软件镜像，装完通常可以删", "System or software image; usually safe to delete after installing"), Rec::Ok)),
+        ".vhd" | ".vhdx" | ".vmdk" | ".vdi" | ".qcow2" => Some((tr("虚拟机磁盘，删了虚拟机里的东西就没了", "Virtual machine disk; deleting it loses everything in the VM"), Rec::No)),
+        ".exe" | ".msi" | ".msix" | ".appx" if in_downloads => Some((tr("安装包，装完通常可以删", "Installer; usually safe to delete after installing"), Rec::Ok)),
+        ".zip" | ".rar" | ".7z" | ".tar" | ".gz" if in_downloads => Some((tr("压缩包，解压后通常可以删", "Archive; usually safe to delete after extracting"), Rec::Mid)),
+        ".dmp" | ".mdmp" | ".hdmp" => Some((tr("崩溃转储，可以删", "Crash dump; safe to delete"), Rec::Ok)),
+        ".log" | ".etl" => Some((tr("日志", "Logs"), Rec::Mid)),
+        ".tmp" | ".temp" | ".bak" | ".old" => Some((tr("临时或备份文件", "Temporary or backup file"), Rec::Mid)),
+        ".pst" | ".ost" => Some((tr("Outlook 邮件数据", "Outlook mail data"), Rec::No)),
         _ => None,
     };
     if let Some((t, r)) = t {
@@ -271,10 +272,10 @@ pub fn explain(path: &Path, is_file: bool, k: &Known) -> Explain {
 pub fn block(path: &Path, is_file: bool, k: &Known) -> Option<String> {
     let s = key(&path.to_string_lossy());
     if s.len() <= 3 || !s.contains('\\') {
-        return Some("整个盘".into());
+        return Some(tr("整个盘", "Whole drive").into());
     }
     if let Some(i) = k.install_of(&s) {
-        return Some(format!("属于已安装的「{}」，请在「所有程序」里卸载", i.2));
+        return Some(tf!("属于已安装的「{}」，请在「所有程序」里卸载", "Belongs to the installed \"{}\"; uninstall it from All programs", i.2));
     }
     if let Err(why) = guard::check_path(path, &k.install_dirs) {
         return Some(why);
@@ -282,13 +283,13 @@ pub fn block(path: &Path, is_file: bool, k: &Known) -> Option<String> {
     let name = s.rsplit('\\').next().unwrap_or("");
     let parent = s.rsplit_once('\\').map(|x| x.0).unwrap_or("");
     if parent == k.root && ROOT_FILES.iter().any(|x| x.0 == name) {
-        return Some("Windows 正在使用".into());
+        return Some(tr("Windows 正在使用", "In use by Windows").into());
     }
     if parent == k.root && matches!(name, "recovery" | "$winreagent" | "boot" | "bootmgr" | "efi") {
-        return Some("Windows 启动和恢复要用".into());
+        return Some(tr("Windows 启动和恢复要用", "Needed to start and recover Windows").into());
     }
     if k.program_files.iter().any(|pf| at_or_under(&s, pf)) {
-        return Some("已安装的程序请在「所有程序」里卸载".into());
+        return Some(tr("已安装的程序请在「所有程序」里卸载", "Uninstall installed programs from All programs").into());
     }
     // 系统文件夹本身（里面的东西可以删）
     let rel_users = under(&s, &k.users).then(|| s[k.users.len() + 1..].to_string());
@@ -302,15 +303,15 @@ pub fn block(path: &Path, is_file: bool, k: &Known) -> Option<String> {
         None => false,
     };
     if is_shell || s == k.program_data || s == k.users {
-        return Some("系统文件夹本身不能删，可以删里面的东西".into());
+        return Some(tr("系统文件夹本身不能删，可以删里面的东西", "The system folder itself can't be deleted, but its contents can").into());
     }
     if !is_file {
         let prefix = format!("{s}\\");
         if k.running.iter().any(|r| r.starts_with(&prefix)) {
-            return Some("里面有正在运行的程序".into());
+            return Some(tr("里面有正在运行的程序", "Contains a running program").into());
         }
     } else if k.running.iter().any(|r| *r == s) {
-        return Some("正在运行".into());
+        return Some(tr("正在运行", "Running").into());
     }
     None
 }
@@ -362,11 +363,11 @@ pub fn segments(r: &ScanResult, used: u64, programs: Option<u64>, cleanable: &[(
     let system = used.saturating_sub(program + user + clean_total + other);
     (
         vec![
-            Segment { key: "program", label: "程序", bytes: program },
-            Segment { key: "user", label: "用户文件", bytes: user },
-            Segment { key: "system", label: "系统", bytes: system },
-            Segment { key: "other", label: "其他", bytes: other },
-            Segment { key: "cleanable", label: "可以清理", bytes: clean_total },
+            Segment { key: "program", label: tr("程序", "Programs"), bytes: program },
+            Segment { key: "user", label: tr("用户文件", "User files"), bytes: user },
+            Segment { key: "system", label: tr("系统", "System"), bytes: system },
+            Segment { key: "other", label: tr("其他", "Other"), bytes: other },
+            Segment { key: "cleanable", label: tr("可以清理", "Can be cleaned"), bytes: clean_total },
         ],
         estimated,
     )
@@ -375,23 +376,23 @@ pub fn segments(r: &ScanResult, used: u64, programs: Option<u64>, cleanable: &[(
 /// 扩展名归类：(分类键, 分类名)
 pub fn ext_group(ext: &str) -> (&'static str, &'static str) {
     match ext {
-        ".mp4" | ".mkv" | ".avi" | ".mov" | ".wmv" | ".flv" | ".webm" | ".m4v" | ".ts" | ".m2ts" | ".rmvb" => ("video", "视频"),
+        ".mp4" | ".mkv" | ".avi" | ".mov" | ".wmv" | ".flv" | ".webm" | ".m4v" | ".ts" | ".m2ts" | ".rmvb" => ("video", tr("视频", "Video")),
         ".jpg" | ".jpeg" | ".png" | ".gif" | ".bmp" | ".webp" | ".heic" | ".tif" | ".tiff" | ".raw" | ".cr2" | ".nef" | ".arw" | ".dng" | ".psd" | ".svg" | ".ico" => {
-            ("image", "图片")
+            ("image", tr("图片", "Images"))
         }
-        ".mp3" | ".flac" | ".wav" | ".aac" | ".m4a" | ".ogg" | ".wma" | ".ape" => ("audio", "音频"),
-        ".pdf" | ".doc" | ".docx" | ".xls" | ".xlsx" | ".ppt" | ".pptx" | ".txt" | ".md" | ".rtf" | ".odt" | ".epub" | ".csv" => ("doc", "文档"),
-        ".zip" | ".rar" | ".7z" | ".tar" | ".gz" | ".xz" | ".bz2" | ".zst" | ".cab" => ("archive", "压缩包"),
-        ".msi" | ".msix" | ".msixbundle" | ".appx" | ".msp" => ("installer", "安装包"),
-        ".iso" | ".img" | ".vhd" | ".vhdx" | ".vmdk" | ".vdi" | ".wim" | ".esd" | ".qcow2" => ("disk", "磁盘镜像"),
-        ".exe" | ".dll" | ".ocx" | ".so" | ".node" | ".pyd" | ".jar" | ".winmd" | ".mui" | ".manifest" => ("program", "程序组件"),
-        ".sys" | ".cat" | ".inf" | ".evtx" | ".etl" | ".pf" | ".dat" | ".regtrans-ms" | ".blf" => ("system", "系统文件"),
-        ".pak" | ".bundle" | ".assets" | ".uasset" | ".ubulk" | ".vpk" | ".bsa" | ".ba2" | ".forge" | ".rpf" | ".bin" => ("game", "游戏和程序资源"),
+        ".mp3" | ".flac" | ".wav" | ".aac" | ".m4a" | ".ogg" | ".wma" | ".ape" => ("audio", tr("音频", "Audio")),
+        ".pdf" | ".doc" | ".docx" | ".xls" | ".xlsx" | ".ppt" | ".pptx" | ".txt" | ".md" | ".rtf" | ".odt" | ".epub" | ".csv" => ("doc", tr("文档", "Documents")),
+        ".zip" | ".rar" | ".7z" | ".tar" | ".gz" | ".xz" | ".bz2" | ".zst" | ".cab" => ("archive", tr("压缩包", "Archives")),
+        ".msi" | ".msix" | ".msixbundle" | ".appx" | ".msp" => ("installer", tr("安装包", "Installers")),
+        ".iso" | ".img" | ".vhd" | ".vhdx" | ".vmdk" | ".vdi" | ".wim" | ".esd" | ".qcow2" => ("disk", tr("磁盘镜像", "Disk images")),
+        ".exe" | ".dll" | ".ocx" | ".so" | ".node" | ".pyd" | ".jar" | ".winmd" | ".mui" | ".manifest" => ("program", tr("程序组件", "Program components")),
+        ".sys" | ".cat" | ".inf" | ".evtx" | ".etl" | ".pf" | ".dat" | ".regtrans-ms" | ".blf" => ("system", tr("系统文件", "System files")),
+        ".pak" | ".bundle" | ".assets" | ".uasset" | ".ubulk" | ".vpk" | ".bsa" | ".ba2" | ".forge" | ".rpf" | ".bin" => ("game", tr("游戏和程序资源", "Game and app assets")),
         ".py" | ".pyc" | ".js" | ".mjs" | ".tsx" | ".rs" | ".c" | ".h" | ".cpp" | ".hpp" | ".cs" | ".java" | ".class" | ".go" | ".rlib" | ".pdb" | ".lib" | ".obj" | ".o" | ".map" | ".json" | ".html" | ".css" => {
-            ("code", "代码和开发文件")
+            ("code", tr("代码和开发文件", "Code and dev files"))
         }
-        ".db" | ".sqlite" | ".sqlite3" | ".ldb" | ".log" | ".edb" | ".mdf" | ".ldf" | ".pst" | ".ost" => ("data", "数据库和日志"),
-        _ => ("other", "其他文件"),
+        ".db" | ".sqlite" | ".sqlite3" | ".ldb" | ".log" | ".edb" | ".mdf" | ".ldf" | ".pst" | ".ost" => ("data", tr("数据库和日志", "Databases and logs")),
+        _ => ("other", tr("其他文件", "Other files")),
     }
 }
 
@@ -437,7 +438,7 @@ pub fn by_type(by_ext: &HashMap<String, ExtStat>, limit: usize) -> ByType {
         exts.push(TypeRow {
             ext: "*".into(),
             group: "other",
-            label: "其他扩展名",
+            label: tr("其他扩展名", "Other extensions"),
             bytes: rest.iter().map(|x| x.bytes).sum(),
             files: rest.iter().map(|x| x.files).sum(),
         });

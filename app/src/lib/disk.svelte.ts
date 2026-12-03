@@ -1,4 +1,5 @@
 // 空间页 · 整盘扫描的状态：切换页面后保留
+import { t } from "./i18n.svelte";
 import {
   cancelDiskScan, diskByType, diskChildren, diskOverview, diskTopFiles, listDrives, recyclePath, startDiskScan,
   type ByType, type DiskOverview, type DiskProgress, type DiskRow, type DriveInfo, type Journal,
@@ -170,7 +171,7 @@ export async function recycle(row: DiskRow): Promise<boolean> {
     const j = await recyclePath(row.path);
     disk.lastJournal = j;
     const ok = j.items.some((e) => e.status === "done");
-    if (!ok) disk.error = j.items[0]?.detail ?? "没有删掉";
+    if (!ok) disk.error = j.items[0]?.detail ?? t("没有删掉", "Not deleted");
     // 结构变了：清掉缓存的行，按原来的位置重新读
     const cur = disk.cur;
     const open = disk.open;

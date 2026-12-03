@@ -16,7 +16,7 @@ pub fn list_all() -> Vec<Program> {
     let mut out = registry::list();
     match appx::list() {
         Ok(apps) => out.extend(apps),
-        Err(e) => eprintln!("读取商店应用失败: {e}"),
+        Err(e) => eprintln!("{}", tf!("读取商店应用失败: {e}", "Reading Store apps failed: {e}")),
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     if let Some(exe) = std::env::current_exe().ok().and_then(|p| p.to_str().map(str::to_string)) {

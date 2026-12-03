@@ -2,6 +2,7 @@
 //! 记在 %LOCALAPPDATA%\UninstallPro\remaining.json。
 //! 注册表项在注册表页里列为「已卸载软件留下的键」，文件夹 / 文件在空间页里列为「已卸载软件的残留」。
 
+use crate::i18n::tr;
 use super::{Candidate, Check, Group};
 use crate::cleanup::reg;
 use crate::inventory::parse::unix_ms_to_date;
@@ -72,7 +73,7 @@ pub fn add_to(f: &Path, rec: Record) -> Result<(), String> {
 }
 
 pub fn add(rec: Record) -> Result<(), String> {
-    add_to(&file().ok_or("找不到 LOCALAPPDATA")?, rec)
+    add_to(&file().ok_or(tr("找不到 LOCALAPPDATA", "LOCALAPPDATA not found"))?, rec)
 }
 
 fn is_reg(k: LeftoverKind) -> bool {
@@ -132,9 +133,9 @@ pub fn candidates_from(f: &Path, installed: &HashSet<String>, exists: &dyn Fn(&I
         if installed.contains(&names::norm(&names::strip_version(&r.program))) {
             continue;
         }
-        let reason = format!("{} · {} 已卸载", r.program, unix_ms_to_date(r.at));
+        let reason = tf!("{} · {} 已卸载", "{} · uninstalled {}", r.program, unix_ms_to_date(r.at));
         for i in r.items.into_iter().filter(|i| is_reg(i.kind)) {
-            let tag = if i.kind == LeftoverKind::RegValue { "值" } else { "键" };
+            let tag = if i.kind == LeftoverKind::RegValue { tr("值", "Value") } else { tr("键", "Key") };
             let mut c = Candidate::new(Group::Orphan, tag, i.kind, i.target, reason.clone(), Check::Remaining(i.confidence));
             c.value = i.value;
             c.name = Some(r.program.clone());
@@ -167,6 +168,7 @@ mod tests {
             reason: String::new(),
             checked: false,
             blocked: blocked.then(|| "x".into()),
+            driver: false,
         }
     }
 

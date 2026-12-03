@@ -38,7 +38,7 @@ struct DiskDone {
 pub fn start_disk_scan(app: tauri::AppHandle, sd: tauri::State<'_, StageDisk>, drive: String) -> Result<(), String> {
     let drive = drive.trim_end_matches('\\').to_ascii_uppercase();
     if !diskscan::drives().iter().any(|d| d.drive == drive) {
-        return Err(format!("找不到 {drive}"));
+        return Err(tf!("找不到 {drive}", "{drive} not found"));
     }
     let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
@@ -70,11 +70,12 @@ pub fn start_disk_scan(app: tauri::AppHandle, sd: tauri::State<'_, StageDisk>, d
             })
         };
         let (r, how) = diskscan::scan_drive(&drive, &cancel, &progress);
-        crate::applog::info(&format!(
+        crate::applog::info(&tf!(
             "扫描 {drive}（{how}）：{:.1} 秒，{} 个文件{}",
+            "Scanned {drive} ({how}): {:.1} s, {} files{}",
             r.elapsed_ms as f64 / 1000.0,
             r.files,
-            if r.cancelled { "，已取消" } else { "" }
+            if r.cancelled { tr("，已取消", ", cancelled") } else { "" }
         ));
         done.store(true, Ordering::SeqCst);
         let _ = ticker.join();
@@ -162,7 +163,7 @@ pub async fn disk_overview(app: tauri::AppHandle) -> Result<Option<DiskOverview>
             Some(r) => drive_of(r),
             None => return Ok(None),
         };
-        let info = diskscan::drives().into_iter().find(|d| d.drive.eq_ignore_ascii_case(&drive)).ok_or("这个盘不见了")?;
+        let info = diskscan::drives().into_iter().find(|d| d.drive.eq_ignore_ascii_case(&drive)).ok_or(tr("这个盘不见了", "This drive is gone"))?;
         let used = info.total.saturating_sub(info.free);
         // 程序占用：去重后的安装目录 + 数据，不含缓存（缓存算在「可以清理」）
         let fps = app.state::<Stage2>().footprints.lock().unwrap().clone();
@@ -183,7 +184,7 @@ pub async fn disk_overview(app: tauri::AppHandle) -> Result<Option<DiskOverview>
             .collect();
         let sd = app.state::<StageDisk>();
         let g = sd.scan.lock().unwrap();
-        let r = g.as_ref().ok_or("还没有扫描")?;
+        let r = g.as_ref().ok_or(tr("还没有扫描", "Not scanned yet"))?;
         let (segments, programs_estimated) = classify::segments(r, used, programs, &cleanable, &k);
         Ok(Some(DiskOverview {
             drive,
@@ -295,13 +296,13 @@ fn rest_row(name: String, size: u64, files: u64, count: u32) -> DiskRow {
 pub async fn disk_children(app: tauri::AppHandle, dir: u32) -> Result<DiskChildren, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
-        let drive = app.state::<StageDisk>().scan.lock().unwrap().as_ref().map(drive_of).ok_or("还没有扫描")?;
+        let drive = app.state::<StageDisk>().scan.lock().unwrap().as_ref().map(drive_of).ok_or(tr("还没有扫描", "Not scanned yet"))?;
         let items = space_items(&app);
         let k = known_for(&app, &drive, &items);
         let sd = app.state::<StageDisk>();
         let g = sd.scan.lock().unwrap();
-        let r = g.as_ref().ok_or("还没有扫描")?;
-        let node = r.dirs.get(dir as usize).filter(|n| !n.removed).ok_or("这个文件夹已经不在了")?;
+        let r = g.as_ref().ok_or(tr("还没有扫描", "Not scanned yet"))?;
+        let node = r.dirs.get(dir as usize).filter(|n| !n.removed).ok_or(tr("这个文件夹已经不在了", "This folder is gone"))?;
         let mut crumbs = Vec::new();
         let mut i = dir;
         while i != diskscan::NO_PARENT {
@@ -317,7 +318,7 @@ pub async fn disk_children(app: tauri::AppHandle, dir: u32) -> Result<DiskChildr
             let more = &node.children[MAX_DIR_ROWS..];
             let size = more.iter().map(|&c| r.dirs[c as usize].size).sum();
             let files = more.iter().map(|&c| r.dirs[c as usize].files).sum();
-            rests.push(rest_row(format!("其他 {} 个文件夹", more.len()), size, files, more.len() as u32));
+            rests.push(rest_row(tf!("其他 {} 个文件夹", "{} other folders", more.len()), size, files, more.len() as u32));
         }
         let mut files: Vec<(std::path::PathBuf, u64, i64)> = std::fs::read_dir(&path)
             .map(|rd| {
@@ -335,7 +336,7 @@ pub async fn disk_children(app: tauri::AppHandle, dir: u32) -> Result<DiskChildr
         if files.len() > MAX_FILE_ROWS {
             let more = files.split_off(MAX_FILE_ROWS);
             let size = more.iter().map(|f| f.1).sum();
-            rests.push(rest_row(format!("其他 {} 个文件", more.len()), size, more.len() as u64, more.len() as u32));
+            rests.push(rest_row(tf!("其他 {} 个文件", "{} other files", more.len()), size, more.len() as u64, more.len() as u32));
         }
         rows.extend(files.iter().map(|f| file_row(&f.0, f.1, f.2, &k)));
         rows.sort_by(|a, b| b.size.cmp(&a.size));
@@ -354,7 +355,7 @@ pub async fn disk_top_files(app: tauri::AppHandle) -> Result<Vec<DiskRow>, Strin
         let sd = app.state::<StageDisk>();
         let (drive, top) = {
             let g = sd.scan.lock().unwrap();
-            let r = g.as_ref().ok_or("还没有扫描")?;
+            let r = g.as_ref().ok_or(tr("还没有扫描", "Not scanned yet"))?;
             (drive_of(r), r.top_files.clone())
         };
         let items = space_items(&app);
@@ -369,7 +370,7 @@ pub async fn disk_top_files(app: tauri::AppHandle) -> Result<Vec<DiskRow>, Strin
 #[tauri::command]
 pub fn disk_by_type(sd: tauri::State<'_, StageDisk>) -> Result<classify::ByType, String> {
     let g = sd.scan.lock().unwrap();
-    let r = g.as_ref().ok_or("还没有扫描")?;
+    let r = g.as_ref().ok_or(tr("还没有扫描", "Not scanned yet"))?;
     Ok(classify::by_type(&r.by_ext, 60))
 }
 
@@ -393,17 +394,17 @@ pub async fn recycle_path(app: tauri::AppHandle, path: String) -> Result<Journal
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journal("空间页删除", &r);
+    crate::applog::journal(tr("空间页删除", "Delete from Space page"), &r);
     r
 }
 
 /// 把一个文件或文件夹放进回收站，记一条卸载历史（来源「空间」）；成功后从扫描结果里减掉
 pub(crate) fn recycle_one(p: &std::path::Path, k: &classify::Known, scan: Option<&mut ScanResult>) -> Result<Journal, String> {
     let path = p.to_string_lossy().into_owned();
-    let meta = std::fs::symlink_metadata(p).map_err(|_| "已经不存在了".to_string())?;
+    let meta = std::fs::symlink_metadata(p).map_err(|_| tr("已经不存在了", "No longer exists").to_string())?;
     let is_file = !meta.is_dir();
     if let Some(why) = classify::block(p, is_file, k) {
-        return Err(format!("不能删除：{why}"));
+        return Err(tf!("不能删除：{why}", "Can't delete: {why}"));
     }
     let bytes = if is_file { Some(meta.len()) } else { scan.as_ref().and_then(|r| r.find(p).map(|i| r.dirs[i as usize].size)) };
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
@@ -415,9 +416,10 @@ pub(crate) fn recycle_one(p: &std::path::Path, k: &classify::Known, scan: Option
         name: None,
         bytes,
         confidence: crate::leftovers::Confidence::High,
-        reason: "在空间页手动删除".into(),
+        reason: tr("在空间页手动删除", "Deleted manually on the Space page").into(),
         checked: true,
         blocked: None,
+        driver: false,
     };
     let mut j = Journal::new(name, None, None);
     j.source = Some("space".into());

@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "UninstallPro",
   "mainBinaryName": "UninstallPro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "com.uninstallpro.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -40,8 +40,8 @@
       "icons/icon.ico"
     ],
     "category": "Utility",
-    "shortDescription": "UninstallPro - Windows 卸载与残留清理工具",
-    "longDescription": "卸载程序并清理残留的文件、注册表、服务和计划任务，显示每个程序的真实占用。",
+    "shortDescription": "UninstallPro - Windows uninstaller and leftover cleaner",
+    "longDescription": "Uninstalls programs and cleans up leftover files, registry entries, services and scheduled tasks, and shows how much space each program really uses.",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper",
@@ -50,6 +50,7 @@
       "nsis": {
         "installMode": "perMachine",
         "languages": [
+          "English",
           "SimpChinese"
         ],
         "displayLanguageSelector": false,

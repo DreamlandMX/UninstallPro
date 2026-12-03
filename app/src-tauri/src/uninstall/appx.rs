@@ -29,7 +29,7 @@ pub fn remove(full_name: &str) -> Result<(), String> {
                 Ok(())
             } else {
                 let text = r.ErrorText().map(|t| t.to_string()).unwrap_or_default();
-                Err(if text.trim().is_empty() { format!("移除失败（0x{code:08X}）") } else { format!("{}（0x{code:08X}）", text.trim()) })
+                Err(if text.trim().is_empty() { tf!("移除失败（0x{code:08X}）", "Removal failed (0x{code:08X})") } else { tf!("{}（0x{code:08X}）", "{} (0x{code:08X})", text.trim()) })
             }
         }
         Err(e) => Err(format!("{}（0x{:08X}）", e.message().trim(), e.code().0)),

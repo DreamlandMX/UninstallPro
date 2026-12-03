@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import type { NavItem } from "./nav";
   let { item }: { item: NavItem } = $props();
 </script>
 
 <section class="main">
-  <header class="head"><h1>{item.label}</h1></header>
+  <header class="head"><h1>{t(item.label, item.en)}</h1></header>
   <div class="empty">
-    <p>这个页面在开发阶段 {item.stage} 实现。</p>
+    <p>{t(`这个页面在开发阶段 ${item.stage} 实现。`, `This page arrives in stage ${item.stage}.`)}</p>
   </div>
 </section>
 

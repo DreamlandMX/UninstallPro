@@ -1,6 +1,7 @@
 //! 永久删除（用户在页面上选了「永久删除」时才用）。
 //! 遇到符号链接 / 目录联接只删链接本身，绝不跟进去；被占用的文件跳过，其余照删。
 
+use crate::i18n::tr;
 use crate::footprint::caches::is_link;
 use std::os::windows::fs::MetadataExt;
 use std::path::Path;
@@ -59,15 +60,15 @@ fn walk(dir: &Path) -> u64 {
 /// 永久删除一个文件或文件夹
 pub fn delete(p: &Path) -> Result<(), String> {
     if std::fs::symlink_metadata(p).is_err() {
-        return Err("已经不存在".into());
+        return Err(tr("已经不存在", "No longer exists").into());
     }
     if is_link(p) {
         return remove_link(p).map_err(|e| e.to_string());
     }
     if !p.is_dir() {
         return remove_file(p).map_err(|e| match e.raw_os_error() {
-            Some(32) | Some(33) => "文件被其他程序占用".into(),
-            Some(5) => "没有权限".into(),
+            Some(32) | Some(33) => tr("文件被其他程序占用", "File is in use by another program").into(),
+            Some(5) => tr("没有权限", "Access denied").into(),
             _ => e.to_string(),
         });
     }
@@ -75,7 +76,7 @@ pub fn delete(p: &Path) -> Result<(), String> {
     if failed == 0 && std::fs::remove_dir(p).is_ok() {
         return Ok(());
     }
-    Err(if failed > 0 { format!("{failed} 个文件被占用或没有权限，其余已删除") } else { "文件夹删不掉".into() })
+    Err(if failed > 0 { tf!("{failed} 个文件被占用或没有权限，其余已删除", "{failed} files in use or access denied; the rest were deleted") } else { tr("文件夹删不掉", "Folder can't be deleted").into() })
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@
 //!
 //! 跳过（不列出）：系统 / 共用文件夹、禁删名单、符号链接、系统属性的文件夹、里面有正在运行的 exe 的文件夹。
 
+use crate::i18n::tr;
 use super::{Confidence, Leftover, LeftoverKind};
 use crate::footprint::caches::is_link;
 use crate::footprint::locate::path_key;
@@ -316,9 +317,9 @@ pub fn candidates(inp: &Inputs) -> Vec<Leftover> {
         .map(|(i, (f, (bytes, newest)))| {
             let recent = newest.is_some_and(|t| inp.now.duration_since(t).map_or(true, |d| d < RECENT));
             let (confidence, checked, reason) = match &f.known {
-                Some((prog, at)) => (Confidence::High, true, format!("{prog} · {} 已卸载", unix_ms_to_date(*at))),
-                None if recent => (Confidence::Low, false, "没有已安装的程序认领，但最近还在被使用".to_string()),
-                None => (Confidence::Medium, false, "没有已安装的程序认领，30 天以上没有改动".to_string()),
+                Some((prog, at)) => (Confidence::High, true, tf!("{prog} · {} 已卸载", "{prog} · uninstalled {}", unix_ms_to_date(*at))),
+                None if recent => (Confidence::Low, false, tr("没有已安装的程序认领，但最近还在被使用", "No installed program claims it, but it was used recently").to_string()),
+                None => (Confidence::Medium, false, tr("没有已安装的程序认领，30 天以上没有改动", "No installed program claims it, and it hasn't changed in 30+ days").to_string()),
             };
             Leftover {
                 id: i,
@@ -331,6 +332,7 @@ pub fn candidates(inp: &Inputs) -> Vec<Leftover> {
                 reason,
                 checked,
                 blocked: None,
+                driver: false,
             }
         })
         .collect()

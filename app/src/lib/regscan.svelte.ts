@@ -1,6 +1,7 @@
 // 注册表页的状态：切换页面后保留扫描结果，侧边栏也要读数量
 import { cleanRegistry, exportRegistry, scanRegistry, type Finding, type Journal } from "./api";
 import { refresh } from "./inventory.svelte";
+import { t } from "./i18n.svelte";
 
 export const reg = $state({
   findings: [] as Finding[],
@@ -59,7 +60,7 @@ export async function exportSelected(ids: number[]) {
   reg.exported = null;
   try {
     const r = await exportRegistry(ids);
-    reg.exported = `已导出 ${r.count} 项到 ${r.path}`;
+    reg.exported = t(`已导出 ${r.count} 项到 ${r.path}`, `Exported ${r.count} ${r.count === 1 ? "item" : "items"} to ${r.path}`);
   } catch (e) {
     reg.error = String(e);
   } finally {

@@ -1,5 +1,6 @@
 //! 文件的 Authenticode 数字签名：WinVerifyTrust（不联网查吊销），取签名者名称。
 
+use crate::i18n::tr;
 use serde::Serialize;
 use std::path::Path;
 
@@ -82,7 +83,7 @@ pub fn check(path: &Path) -> Option<Sig> {
         const TRUST_E_SUBJECT_FORM_UNKNOWN: i32 = 0x800B_0003_u32 as i32;
         const TRUST_E_PROVIDER_UNKNOWN: i32 = 0x800B_0001_u32 as i32;
         Some(match status {
-            0 => Sig::Signed { signer: signer.unwrap_or_else(|| "未知签名者".into()) },
+            0 => Sig::Signed { signer: signer.unwrap_or_else(|| tr("未知签名者", "Unknown signer").into()) },
             TRUST_E_NOSIGNATURE | TRUST_E_SUBJECT_FORM_UNKNOWN | TRUST_E_PROVIDER_UNKNOWN if signer.is_none() => Sig::Unsigned,
             _ => Sig::Invalid { signer },
         })

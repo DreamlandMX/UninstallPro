@@ -1,5 +1,6 @@
 //! 空间页：可清理的缓存 + 已卸载软件留下的文件夹。
 
+use crate::i18n::tr;
 use crate::cleanup::{self, DeleteMode, journal::{Entry, Journal, Status}};
 use crate::footprint::{Footprint, PartKind, caches, locate::path_key};
 use crate::inventory::Program;
@@ -83,9 +84,10 @@ pub fn cache_items(programs: &[Program], footprints: &HashMap<String, Footprint>
                         name: Some(p.name.clone()),
                         bytes: Some(c.bytes),
                         confidence: Confidence::High,
-                        reason: if busy { "程序正在运行".into() } else { "缓存，程序需要时会重新生成".into() },
+                        reason: if busy { tr("程序正在运行", "Program is running").into() } else { tr("缓存，程序需要时会重新生成", "Cache; the program recreates it when needed").into() },
                         checked: !busy,
                         blocked: None,
+                        driver: false,
                     },
                     group: SpaceGroup::Cache,
                     program_id: Some(p.id.clone()),
@@ -153,6 +155,7 @@ pub fn cache_contents(cache: &Leftover, roots: &[PathBuf]) -> Result<Vec<Leftove
                 reason: String::new(),
                 checked: true,
                 blocked: None,
+                driver: false,
             }
         })
         .collect())
@@ -176,7 +179,7 @@ pub(crate) fn skipped(l: &Leftover, why: String) -> Entry {
 
 /// 清理选中的项：缓存删里面的东西（文件夹本身留着），残留文件夹整个删。一次清理一条历史。
 pub fn clean(chosen: Vec<SpaceItem>, programs: &[Program], mode: DeleteMode) -> Result<Journal, String> {
-    let mut j = Journal::new("缓存清理".into(), None, None);
+    let mut j = Journal::new(tr("缓存清理", "Cache cleanup").into(), None, None);
     j.source = Some("space".into());
     let running = procs::running_exes();
     let install_dirs: Vec<String> = programs.iter().filter_map(|p| p.install_location.clone()).filter(|l| l.len() > 3).collect();
@@ -185,7 +188,7 @@ pub fn clean(chosen: Vec<SpaceItem>, programs: &[Program], mode: DeleteMode) -> 
     for x in chosen {
         let path = PathBuf::from(&x.item.target);
         if procs::runs_under(&path_key(&path), &running) {
-            j.items.push(skipped(&x.item, "里面有正在运行的程序".into()));
+            j.items.push(skipped(&x.item, tr("里面有正在运行的程序", "Contains a running program").into()));
             continue;
         }
         match x.group {
@@ -195,7 +198,7 @@ pub fn clean(chosen: Vec<SpaceItem>, programs: &[Program], mode: DeleteMode) -> 
             },
             SpaceGroup::Orphan => {
                 if caches::is_link(&path) {
-                    j.items.push(skipped(&x.item, "是符号链接或目录联接".into()));
+                    j.items.push(skipped(&x.item, tr("是符号链接或目录联接", "Is a symbolic link or junction").into()));
                     continue;
                 }
                 items.push(x.item);
@@ -203,7 +206,7 @@ pub fn clean(chosen: Vec<SpaceItem>, programs: &[Program], mode: DeleteMode) -> 
         }
     }
     if items.is_empty() && j.items.is_empty() {
-        return Err("没有选中可以清理的项".into());
+        return Err(tr("没有选中可以清理的项", "Nothing cleanable is selected").into());
     }
     // 其他已安装程序的目录：包含它们的文件夹不删
     cleanup::clean(&items, &mut j, &install_dirs, mode)?;

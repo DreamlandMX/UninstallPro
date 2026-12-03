@@ -692,7 +692,7 @@ let mockAutoruns: Autorun[] = [
   ar({ kind: "startup", name: "GameHub", target: String.raw`${PF86}\GameHub\gamehub.exe`, location: String.raw`${RUN}\GameHub`, owner: "GameHub" }),
   ar({ kind: "startup", name: "Chatly", target: String.raw`C:\Users\me\AppData\Local\Chatly\Update.exe`, location: String.raw`${RUN}\Chatly`, enabled: false }),
   ar({ kind: "startup", name: "OneDrive", target: String.raw`${PF}\Microsoft OneDrive\OneDrive.exe`, location: String.raw`C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\OneDrive.lnk`, owner: "Microsoft OneDrive", note: "启动文件夹" }),
-  ar({ kind: "startup", name: "Setup", target: String.raw`C:\Temp\setup.exe`, location: String.raw`HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce\Setup`, note: "仅下次", locked: "只在下次开机运行一次，不能禁用" }),
+  ar({ kind: "startup", name: "Setup", target: String.raw`C:\Temp\setup.exe`, location: String.raw`HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce\Setup`, note: "仅下次", once: true, locked: "只在下次开机运行一次，不能禁用" }),
   ar({ kind: "startup", name: "SecurityHealth", target: String.raw`${W}\SecurityHealthSystray.exe`, location: String.raw`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SecurityHealth`, builtin: true, locked: BUILTIN }),
   ar({ kind: "service", name: "GameHub Service", target: String.raw`${PF86}\Common Files\GameHub\hubservice.exe`, location: String.raw`${SVC}\GameHub Service`, note: "手动" }),
   ar({ kind: "service", name: "Google Updater Service", target: String.raw`${PF86}\Google\GoogleUpdater\updater.exe`, location: String.raw`${SVC}\GoogleUpdaterService`, note: "自动", owner: "Google Chrome" }),

@@ -10,6 +10,7 @@
 //! - 大小是文件的实际长度（主数据流），不是占用的簇。
 //! - NTFS 自己的元文件（$MFT、$Extend 下的 $UsnJrnl 等）不计，`read_dir` 也看不到它们。
 
+use crate::i18n::tr;
 use super::{BigFile, ExtStat, NO_PARENT, Progress, Raw, ScanResult, TOP_FILES, ext_of, flatten};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -472,7 +473,7 @@ mod volume {
             use windows::Win32::Foundation::HANDLE;
             use windows::Win32::System::IO::DeviceIoControl;
             use windows::Win32::System::Ioctl::{FSCTL_GET_NTFS_VOLUME_DATA, NTFS_VOLUME_DATA_BUFFER};
-            let file = File::open(format!(r"\\.\{drive}")).map_err(|e| format!("打开卷 {drive} 失败：{e}"))?;
+            let file = File::open(format!(r"\\.\{drive}")).map_err(|e| tf!("打开卷 {drive} 失败：{e}", "Opening volume {drive} failed: {e}"))?;
             let mut d = NTFS_VOLUME_DATA_BUFFER::default();
             let mut got = 0u32;
             unsafe {
@@ -487,12 +488,12 @@ mod volume {
                     None,
                 )
             }
-            .map_err(|e| format!("{drive} 不是 NTFS 或读不到卷信息：{e}"))?;
+            .map_err(|e| tf!("{drive} 不是 NTFS 或读不到卷信息：{e}", "{drive} isn't NTFS or its volume info can't be read: {e}"))?;
             let sector = d.BytesPerSector as usize;
             let cluster = d.BytesPerCluster as u64;
             let record = d.BytesPerFileRecordSegment as usize;
             if !(512..=4096).contains(&sector) || record < 1024 || record > 4096 || cluster == 0 {
-                return Err(format!("卷参数不支持：扇区 {sector}，记录 {record}，簇 {cluster}"));
+                return Err(tf!("卷参数不支持：扇区 {sector}，记录 {record}，簇 {cluster}", "Unsupported volume parameters: sector {sector}, record {record}, cluster {cluster}"));
             }
             let mut v = Volume { file, sector, record, extents: Vec::new(), valid: d.MftValidDataLength as u64 };
             let start = d.MftStartLcn as u64 * cluster;
@@ -500,9 +501,9 @@ mod volume {
             let mut r0 = vec![0u8; record];
             v.read_at(start, &mut r0)?;
             if !apply_fixup(&mut r0, sector) {
-                return Err("$MFT 记录损坏".into());
+                return Err(tr("$MFT 记录损坏", "$MFT record is corrupt").into());
             }
-            let m = parse_record(&r0, true).ok_or("$MFT 记录无法解析")?;
+            let m = parse_record(&r0, true).ok_or(tr("$MFT 记录无法解析", "$MFT record can't be parsed"))?;
             let mut runs: Vec<(u64, Vec<Run>)> = m.runs.into_iter().collect();
             v.extents = to_extents(&runs, cluster)?;
             // MFT 很碎时，后面的数据段记在别的记录里（属性列表指过去）
@@ -513,9 +514,9 @@ mod volume {
                 let mut b = vec![0u8; record];
                 v.read_record(at, &mut b)?;
                 if !apply_fixup(&mut b, sector) {
-                    return Err("$MFT 的扩展记录损坏".into());
+                    return Err(tr("$MFT 的扩展记录损坏", "$MFT extension record is corrupt").into());
                 }
-                let x = parse_record(&b, true).ok_or("$MFT 的扩展记录无法解析")?;
+                let x = parse_record(&b, true).ok_or(tr("$MFT 的扩展记录无法解析", "$MFT extension record can't be parsed"))?;
                 runs.extend(x.runs);
             }
             runs.sort_by_key(|r| r.0);
@@ -525,9 +526,9 @@ mod volume {
 
         fn read_at(&self, mut off: u64, mut buf: &mut [u8]) -> Result<(), String> {
             while !buf.is_empty() {
-                let n = self.file.seek_read(buf, off).map_err(|e| format!("读卷失败：{e}"))?;
+                let n = self.file.seek_read(buf, off).map_err(|e| tf!("读卷失败：{e}", "Reading the volume failed: {e}"))?;
                 if n == 0 {
-                    return Err("读卷时提前结束".into());
+                    return Err(tr("读卷时提前结束", "Volume read ended early").into());
                 }
                 off += n as u64;
                 buf = &mut buf[n..];
@@ -544,7 +545,7 @@ mod volume {
                 }
                 want -= len;
             }
-            Err(format!("记录 {no} 不在已知的 MFT 数据段里"))
+            Err(tf!("记录 {no} 不在已知的 MFT 数据段里", "Record {no} isn't in any known MFT data run"))
         }
 
         /// 按顺序读出全部记录，每条交给 `f(记录号, 字节)`；`cancel` 置位时停下
@@ -583,12 +584,12 @@ mod volume {
         let mut out = Vec::new();
         for (_, rs) in runs {
             for r in rs {
-                let lcn = r.lcn.ok_or("MFT 里有稀疏段，不支持")?;
+                let lcn = r.lcn.ok_or(tr("MFT 里有稀疏段，不支持", "The MFT has a sparse run; not supported"))?;
                 out.push((lcn * cluster, r.len * cluster));
             }
         }
         if out.is_empty() {
-            return Err("找不到 MFT 的数据段".into());
+            return Err(tr("找不到 MFT 的数据段", "MFT data runs not found").into());
         }
         Ok(out)
     }
@@ -601,7 +602,7 @@ pub fn scan(root: &Path, cancel: &AtomicBool, progress: &Progress) -> Result<Sca
     let s = root.to_string_lossy();
     let drive = s.trim_end_matches('\\');
     if drive.len() != 2 || !drive.ends_with(':') {
-        return Err("只能扫描整个盘".into());
+        return Err(tr("只能扫描整个盘", "Only whole drives can be scanned").into());
     }
     let v = volume::Volume::open(drive)?;
     let sector = v.sector;
@@ -658,7 +659,7 @@ pub fn scan(root: &Path, cancel: &AtomicBool, progress: &Progress) -> Result<Sca
     }
     // 损坏的记录太多就不信这次的结果
     if bad > 1000 {
-        return Err(format!("有 {bad} 条记录无法解析"));
+        return Err(tf!("有 {bad} 条记录无法解析", "{bad} records can't be parsed"));
     }
     let (dirs, top_files, by_ext, files) = b.finish(root, progress);
     Ok(ScanResult {
@@ -676,7 +677,7 @@ pub fn scan(root: &Path, cancel: &AtomicBool, progress: &Progress) -> Result<Sca
 
 #[cfg(not(windows))]
 pub fn scan(_root: &Path, _cancel: &AtomicBool, _progress: &Progress) -> Result<ScanResult, String> {
-    Err("只支持 Windows".into())
+    Err(tr("只支持 Windows", "Windows only").into())
 }
 
 #[cfg(test)]

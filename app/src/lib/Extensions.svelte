@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { onMount } from "svelte";
   import type { Browser, Extension, PolicyEntry } from "./api";
   import { exts, load, openPage, policyKey, removePolicy } from "./extlist.svelte";
@@ -25,17 +26,17 @@
   const forced = $derived(exts.items.filter((e) => e.policies.length > 0).length);
 
   function sub(e: Extension): string {
-    return [LABEL[e.browser], e.profile, e.version ? `版本 ${e.version}` : null, e.installDate ? `${e.installDate} 安装` : null]
+    return [LABEL[e.browser], e.profile, e.version ? t(`版本 ${e.version}`, `Version ${e.version}`) : null, e.installDate ? t(`${e.installDate} 安装`, `Installed ${e.installDate}`) : null]
       .filter(Boolean)
       .join(" · ");
   }
-  const SOURCE: Record<string, string | null> = {
+  const SOURCE = $derived<Record<string, string | null>>({
     store: null,
-    local: "本地加载",
+    local: t("本地加载", "Loaded unpacked"),
     policy: null,
-    external: "由其他程序添加",
+    external: t("由其他程序添加", "Added by another program"),
     other: null,
-  };
+  });
 
   function ask(e: Extension, p: PolicyEntry) {
     confirm = { e, p };
@@ -59,14 +60,14 @@
 
 <section class="main">
   <header class="head">
-    <h1>浏览器扩展{#if exts.loaded}<span class="cnt">{exts.items.length} 个{#if forced > 0}，{forced} 个由策略强制安装{/if}</span>{/if}</h1>
+    <h1>{t("浏览器扩展", "Browser extensions")}{#if exts.loaded}<span class="cnt">{t(`${exts.items.length} 个`, `${exts.items.length}`)}{#if forced > 0}{t(`，${forced} 个由策略强制安装`, `, ${forced} force-installed by policy`)}{/if}</span>{/if}</h1>
     <span class="sp"></span>
-    <button class="btn" disabled={exts.loading} onclick={load}>{exts.loading ? "正在读取…" : "刷新"}</button>
+    <button class="btn" disabled={exts.loading} onclick={load}>{exts.loading ? t("正在读取…", "Loading…") : t("刷新", "Refresh")}</button>
   </header>
 
   {#if present.length > 1}
     <div class="filters" role="tablist">
-      <button role="tab" aria-selected={tab === "all"} class:on={tab === "all"} onclick={() => (tab = "all")}>全部&nbsp;{exts.items.length}</button>
+      <button role="tab" aria-selected={tab === "all"} class:on={tab === "all"} onclick={() => (tab = "all")}>{t("全部", "All")}&nbsp;{exts.items.length}</button>
       {#each present as b (b.id)}
         <button role="tab" aria-selected={tab === b.id} class:on={tab === b.id} onclick={() => (tab = b.id)}>
           {b.label}&nbsp;{exts.items.filter((e) => e.browser === b.id).length}
@@ -77,26 +78,26 @@
 
   <div class="body">
     {#if exts.loading && !exts.loaded}
-      <div class="state"><p class="dim">正在读取 Chrome、Edge、Brave 和 Firefox 的扩展…</p></div>
+      <div class="state"><p class="dim">{t("正在读取 Chrome、Edge、Brave 和 Firefox 的扩展…", "Reading Chrome, Edge, Brave and Firefox extensions…")}</p></div>
     {:else if exts.error && !exts.loaded}
       <div class="state">
-        <h2>读取失败</h2>
+        <h2>{t("读取失败", "Couldn't read them")}</h2>
         <p class="err">{exts.error}</p>
-        <div class="acts"><button class="btn p" onclick={load}>重试</button></div>
+        <div class="acts"><button class="btn p" onclick={load}>{t("重试", "Retry")}</button></div>
       </div>
     {:else}
       <div class="summary">
-        <p>这里只读取扩展列表，不会改动浏览器。要停用或移除扩展，点「在浏览器中管理」。</p>
-        <p>由策略强制安装的扩展在浏览器里移除不了，可以在这里删除对应的策略（会先备份，可以在「卸载历史」里撤销）。</p>
+        <p>{t("这里只读取扩展列表，不会改动浏览器。要停用或移除扩展，点「在浏览器中管理」。", "This page only reads the extension list and doesn't change your browsers. To turn off or remove an extension, click Manage in browser.")}</p>
+        <p>{t("由策略强制安装的扩展在浏览器里移除不了，可以在这里删除对应的策略（会先备份，可以在「卸载历史」里撤销）。", "Extensions force-installed by policy can't be removed in the browser. You can delete the policy here (it's backed up first and can be undone in the uninstall history).")}</p>
         {#if exts.removed}
-          <p class="ok" role="status">已删除「{exts.removed.ext}」的强制安装策略。重启浏览器后生效；如果是某个程序写进去的，卸载那个程序，否则它可能再写回来。</p>
+          <p class="ok" role="status">{t(`已删除「${exts.removed.ext}」的强制安装策略。重启浏览器后生效；如果是某个程序写进去的，卸载那个程序，否则它可能再写回来。`, `Deleted the force-install policy for "${exts.removed.ext}". Restart the browser for it to take effect. If a program added it, uninstall that program, or it may write it back.`)}</p>
         {/if}
-        {#if exts.removeError}<p class="err" role="alert">删除策略失败：{exts.removeError}</p>{/if}
+        {#if exts.removeError}<p class="err" role="alert">{t("删除策略失败：", "Couldn't delete the policy: ")}{exts.removeError}</p>{/if}
         {#if exts.error}<p class="err">{exts.error}</p>{/if}
       </div>
 
       {#if rows.length === 0}
-        <div class="state"><p class="dim">没有找到浏览器扩展。</p></div>
+        <div class="state"><p class="dim">{t("没有找到浏览器扩展。", "No browser extensions found.")}</p></div>
       {:else}
         <div class="group">
           {#each rows as e (e.uid)}
@@ -107,11 +108,11 @@
                 <span class="tw" aria-hidden="true">{expanded ? "−" : "+"}</span>
                 <span class="nm-col">
                   <span class="nm-line">
-                    <span class="nm">{e.name ?? (e.installed ? e.extId : "尚未安装的扩展")}</span>
-                    {#if e.policies.length > 0}<span class="tag strong">策略强制安装</span>{/if}
-                    {#if !e.installed}<span class="tag">未安装</span>{/if}
-                    {#if e.installed && !e.enabled}<span class="tag">已停用</span>{/if}
-                    {#if e.allSites}<span class="tag">能访问所有网站</span>{/if}
+                    <span class="nm">{e.name ?? (e.installed ? e.extId : t("尚未安装的扩展", "Extension not installed yet"))}</span>
+                    {#if e.policies.length > 0}<span class="tag strong">{t("策略强制安装", "Forced by policy")}</span>{/if}
+                    {#if !e.installed}<span class="tag">{t("未安装", "Not installed")}</span>{/if}
+                    {#if e.installed && !e.enabled}<span class="tag">{t("已停用", "Turned off")}</span>{/if}
+                    {#if e.allSites}<span class="tag">{t("能访问所有网站", "Can access all sites")}</span>{/if}
                     {#if SOURCE[e.source]}<span class="tag">{SOURCE[e.source]}</span>{/if}
                   </span>
                   {#if err}
@@ -123,26 +124,26 @@
               </button>
               <span class="acts-r">
                 {#if e.installed}
-                  <button class="btn sm" onclick={() => openPage(e)} title="用 {LABEL[e.browser]} 打开这个扩展的管理页">在浏览器中管理</button>
+                  <button class="btn sm" onclick={() => openPage(e)} title={t(`用 ${LABEL[e.browser]} 打开这个扩展的管理页`, `Open this extension's page in ${LABEL[e.browser]}`)}>{t("在浏览器中管理", "Manage in browser")}</button>
                 {/if}
               </span>
             </div>
             {#if expanded}
               <div class="detail">
                 {#if e.description}<p class="desc">{e.description}</p>{/if}
-                <div class="kv"><span>扩展 ID</span><span class="mono sel">{e.extId}</span></div>
-                {#if e.path}<div class="kv"><span>文件夹</span><span class="mono sel">{e.path}</span></div>{/if}
+                <div class="kv"><span>{t("扩展 ID", "Extension ID")}</span><span class="mono sel">{e.extId}</span></div>
+                {#if e.path}<div class="kv"><span>{t("文件夹", "Folder")}</span><span class="mono sel">{e.path}</span></div>{/if}
                 <div class="kv">
-                  <span>权限</span>
-                  <span>{#if e.permissions.length === 0}<span class="faint">没有申请权限</span>{:else}<span class="mono sel">{e.permissions.join("、")}</span>{/if}</span>
+                  <span>{t("权限", "Permissions")}</span>
+                  <span>{#if e.permissions.length === 0}<span class="faint">{t("没有申请权限", "No permissions requested")}</span>{:else}<span class="mono sel">{e.permissions.join(t("、", ", "))}</span>{/if}</span>
                 </div>
                 {#each e.policies as p (policyKey(p))}
                   <div class="policy">
-                    <div class="kv"><span>强制安装策略</span><span class="mono sel">{p.key}\{p.value}</span></div>
-                    <div class="kv"><span>策略内容</span><span class="mono sel">{p.data}</span></div>
+                    <div class="kv"><span>{t("强制安装策略", "Force-install policy")}</span><span class="mono sel">{p.key}\{p.value}</span></div>
+                    <div class="kv"><span>{t("策略内容", "Policy value")}</span><span class="mono sel">{p.data}</span></div>
                     <div class="pa">
                       <button class="btn sm" disabled={!!exts.removing} onclick={() => ask(e, p)}>
-                        {exts.removing === policyKey(p) ? "正在删除…" : "删除这条策略"}
+                        {exts.removing === policyKey(p) ? t("正在删除…", "Deleting…") : t("删除这条策略", "Delete this policy")}
                       </button>
                     </div>
                   </div>
@@ -160,17 +161,19 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" onclick={(ev) => ev.target === ev.currentTarget && (confirm = null)}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="xp-t">
-      <h2 id="xp-t">删除这条强制安装策略？</h2>
+      <h2 id="xp-t">{t("删除这条强制安装策略？", "Delete this force-install policy?")}</h2>
       <p class="intro">
-        删除后，{LABEL[confirm.p.browser]} 不再强制安装「{confirm.e.name ?? confirm.p.extId}」，重启浏览器后可以在扩展页里自己移除它。
-        删除前会把这条策略备份，可以在「卸载历史」里撤销。
+        {t(
+          `删除后，${LABEL[confirm.p.browser]} 不再强制安装「${confirm.e.name ?? confirm.p.extId}」，重启浏览器后可以在扩展页里自己移除它。删除前会把这条策略备份，可以在「卸载历史」里撤销。`,
+          `${LABEL[confirm.p.browser]} will stop force-installing "${confirm.e.name ?? confirm.p.extId}". After restarting the browser you can remove it on its extensions page. The policy is backed up first and can be undone in the uninstall history.`,
+        )}
       </p>
       <p class="mono raw">{confirm.p.key}\{confirm.p.value} = {confirm.p.data}</p>
-      <p class="note">如果这条策略是公司或学校的管理员设置的，删除可能违反他们的规定，下次同步时也会被写回来。</p>
+      <p class="note">{t("如果这条策略是公司或学校的管理员设置的，删除可能违反他们的规定，下次同步时也会被写回来。", "If your work or school admin set this policy, deleting it may break their rules, and it will be written back at the next sync.")}</p>
       <div class="dacts">
         <span class="sp"></span>
-        <button class="btn" bind:this={cancelBtn} onclick={() => (confirm = null)}>取消</button>
-        <button class="btn p" onclick={doRemove}>删除策略</button>
+        <button class="btn" bind:this={cancelBtn} onclick={() => (confirm = null)}>{t("取消", "Cancel")}</button>
+        <button class="btn p" onclick={doRemove}>{t("删除策略", "Delete policy")}</button>
       </div>
     </div>
   </div>

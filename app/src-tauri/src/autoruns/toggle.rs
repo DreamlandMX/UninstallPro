@@ -3,6 +3,7 @@
 //! - 服务：启动类型改成「禁用」，原来的类型记下来，启用时还原（不停止正在运行的服务，重启后生效）
 //! - 计划任务：schtasks /Change /DISABLE、/ENABLE
 
+use crate::i18n::tr;
 use super::{Autorun, AutorunKind};
 use crate::cleanup::{reg, system};
 use std::collections::HashMap;
@@ -73,7 +74,7 @@ fn filetime_now() -> u64 {
 }
 
 pub fn write_approved(key: &str, value: &str, enabled: bool) -> Result<(), String> {
-    let (hive, _, rest) = reg::split(key).ok_or("无效的注册表路径")?;
+    let (hive, _, rest) = reg::split(key).ok_or(tr("无效的注册表路径", "Invalid registry path"))?;
     let (k, _) = RegKey::predef(hive).create_subkey_with_flags(rest, KEY_READ | KEY_WRITE).map_err(|e| e.to_string())?;
     let data = winreg::RegValue { bytes: approved_bytes(enabled, filetime_now()).into(), vtype: winreg::enums::RegType::REG_BINARY };
     k.set_raw_value(value, &data).map_err(|e| e.to_string())
@@ -93,7 +94,7 @@ fn load_starts() -> HashMap<String, u32> {
 }
 
 fn save_starts(m: &HashMap<String, u32>) -> Result<(), String> {
-    let f = starts_file().ok_or("找不到 LOCALAPPDATA")?;
+    let f = starts_file().ok_or(tr("找不到 LOCALAPPDATA", "LOCALAPPDATA not found"))?;
     if let Some(d) = f.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
@@ -101,7 +102,7 @@ fn save_starts(m: &HashMap<String, u32>) -> Result<(), String> {
 }
 
 fn service_name(location: &str) -> Result<&str, String> {
-    location.rsplit('\\').next().filter(|s| !s.is_empty()).ok_or_else(|| "无效的服务".into())
+    location.rsplit('\\').next().filter(|s| !s.is_empty()).ok_or_else(|| tr("无效的服务", "Invalid service").into())
 }
 
 pub fn set_enabled(a: &Autorun, on: bool) -> Result<(), String> {
@@ -113,7 +114,7 @@ pub fn set_enabled(a: &Autorun, on: bool) -> Result<(), String> {
     }
     match a.kind {
         AutorunKind::Startup => {
-            let (k, v) = approved_slot(&a.location).ok_or("这一项不能禁用")?;
+            let (k, v) = approved_slot(&a.location).ok_or(tr("这一项不能禁用", "This item can't be disabled"))?;
             write_approved(&k, &v, on)
         }
         AutorunKind::Task => system::set_task_enabled(&a.name, on),

@@ -3,6 +3,7 @@
 //! 用资源管理器同一套文件操作接口（IFileOperation）。删除每一项之前，系统会告诉我们这一项能不能进回收站；
 //! 不能（回收站放不下、所在盘没有回收站）就中止这一项 —— 绝不会因此变成永久删除。
 
+use crate::i18n::tr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::E_ABORT;
@@ -112,12 +113,12 @@ pub fn recycle(paths: Vec<PathBuf>) -> Vec<Outcome> {
         out
     })
     .join()
-    .unwrap_or_else(|_| vec![Outcome::Failed("内部错误".into()); n])
+    .unwrap_or_else(|_| vec![Outcome::Failed(tr("内部错误", "Internal error").into()); n])
 }
 
 unsafe fn one(p: &Path) -> Outcome {
     if std::fs::symlink_metadata(p).is_err() {
-        return Outcome::Failed("已经不存在".into());
+        return Outcome::Failed(tr("已经不存在", "No longer exists").into());
     }
     let seen = Arc::new(Mutex::new(Seen::default()));
     let r: windows::core::Result<()> = unsafe {
@@ -140,14 +141,14 @@ unsafe fn one(p: &Path) -> Outcome {
         (Ok(()), None) if !still_there => Outcome::Recycled(None),
         (_, Some(hr)) if hr.is_err() => Outcome::Failed(describe(hr)),
         (Err(e), _) => Outcome::Failed(describe(e.code())),
-        _ => Outcome::Failed("文件被占用，没有删掉".into()),
+        _ => Outcome::Failed(tr("文件被占用，没有删掉", "File is in use; not deleted").into()),
     }
 }
 
 fn describe(hr: HRESULT) -> String {
     match hr.0 as u32 {
-        0x8007_0020 | 0x8027_0022 => "文件被其他程序占用".into(),
-        0x8007_0005 => "没有权限".into(),
+        0x8007_0020 | 0x8027_0022 => tr("文件被其他程序占用", "File is in use by another program").into(),
+        0x8007_0005 => tr("没有权限", "Access denied").into(),
         _ => format!("{} (0x{:08X})", hr.message().trim(), hr.0 as u32),
     }
 }
@@ -155,10 +156,10 @@ fn describe(hr: HRESULT) -> String {
 /// 从回收站放回原处：把 $R… 改名回原路径，再删掉对应的 $I…（回收站的记录文件）
 pub fn restore(recycled: &Path, original: &Path) -> Result<(), String> {
     if !recycled.exists() {
-        return Err("回收站里已经没有了（可能被清空）".into());
+        return Err(tr("回收站里已经没有了（可能被清空）", "No longer in the Recycle Bin (it may have been emptied)").into());
     }
     if original.exists() {
-        return Err("原位置已经有同名文件".into());
+        return Err(tr("原位置已经有同名文件", "A file with the same name already exists at the original location").into());
     }
     if let Some(parent) = original.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

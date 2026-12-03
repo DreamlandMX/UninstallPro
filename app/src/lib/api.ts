@@ -1,5 +1,6 @@
 // 与 Rust 后端的接口。浏览器里预览（不在 Tauri 中）时使用 mock 数据。
 import { invoke as rawInvoke, type InvokeArgs } from "@tauri-apps/api/core";
+import { t } from "./i18n.svelte";
 
 // 所有命令都从这里调用：失败时把命令名和错误记进运行日志（%LOCALAPPDATA%/UninstallPro/logs），再照常抛给调用方。
 // 同一个错误 10 秒内只记一次，免得轮询类的命令刷屏。
@@ -8,7 +9,7 @@ async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
   try {
     return await rawInvoke<T>(cmd, args);
   } catch (e) {
-    const text = `${cmd} 失败：${e instanceof Error ? e.message : String(e)}`;
+    const text = t(`${cmd} 失败：`, `${cmd} failed: `) + (e instanceof Error ? e.message : String(e));
     const now = Date.now();
     if (text !== lastLogged.text || now - lastLogged.at > 10_000) {
       lastLogged = { text, at: now };
@@ -54,7 +55,7 @@ export async function appUpdateCheck(): Promise<AppUpdate | null> {
 export async function appUpdateInstall(): Promise<void> {
   if (!inTauri) {
     await new Promise((r) => setTimeout(r, 1500));
-    throw new Error("浏览器预览里不能安装");
+    throw new Error(t("浏览器预览里不能安装", "Can't install in the browser preview"));
   }
   return invoke<void>("app_update_install");
 }
@@ -101,7 +102,7 @@ export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in
 // 界面代码自己出的错（没被捕获的异常）也记进日志
 if (inTauri) {
   const report = (what: string) =>
-    rawInvoke("log_frontend", { level: "error", message: `界面出错：${what}` }).catch(() => {});
+    rawInvoke("log_frontend", { level: "error", message: t(`界面出错：${what}`, `UI error: ${what}`) }).catch(() => {});
   window.addEventListener("error", (e) => report(`${e.message}（${e.filename}:${e.lineno}）`));
   window.addEventListener("unhandledrejection", (e) => {
     const r = e.reason;
@@ -235,6 +236,8 @@ export interface Leftover {
   checked: boolean;
   /** 不能删的原因（受保护、含有其他程序……） */
   blocked: string | null;
+  /** 孤儿项里的驱动 */
+  driver?: boolean;
 }
 
 export type EntryStatus = "done" | "skipped" | "failed" | "rebootPending";
@@ -704,6 +707,8 @@ export interface Autorun {
   note: string | null;
   /** 不能切换的原因 */
   locked: string | null;
+  /** 只在下次开机运行一次（RunOnce） */
+  once?: boolean;
 }
 
 async function mock6() {

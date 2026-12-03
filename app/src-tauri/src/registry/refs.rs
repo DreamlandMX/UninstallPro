@@ -3,6 +3,7 @@
 //! 所有路径都按「实际位置」读写：HKCR 是 HKLM 和 HKCU 两处 Classes 的合并视图，
 //! 删除时写到哪边不确定，所以这里分别读 HKLM\SOFTWARE\Classes 和 HKCU\Software\Classes。
 
+use crate::i18n::tr;
 use super::{Candidate, Check, Group};
 use crate::cleanup::reg;
 use crate::inventory::Program;
@@ -58,11 +59,11 @@ pub fn uninstall_entries(programs: &[Program]) -> Vec<Candidate> {
             ps.push(l.trim().to_string());
         }
         let reason = if loc.is_some() {
-            format!("「{}」的程序目录和卸载程序都已不存在", p.name)
+            tf!("「{}」的程序目录和卸载程序都已不存在", "The program folder and uninstaller of \"{}\" no longer exist", p.name)
         } else {
-            format!("「{}」的卸载程序已不存在", p.name)
+            tf!("「{}」的卸载程序已不存在", "The uninstaller of \"{}\" no longer exists", p.name)
         };
-        let mut c = Candidate::new(Group::Uninstall, "卸载项", LeftoverKind::RegKey, key.clone(), reason, paths(ps, wow(key)));
+        let mut c = Candidate::new(Group::Uninstall, tr("卸载项", "Uninstall entry"), LeftoverKind::RegKey, key.clone(), reason, paths(ps, wow(key)));
         c.name = Some(p.name.clone());
         out.push(c);
     }
@@ -81,7 +82,7 @@ pub fn app_paths() -> Vec<Candidate> {
             let Some(v) = default_str(&sub) else { continue };
             let Some(t) = quoted_target(&crate::inventory::parse::expand_env(&v)) else { continue };
             let target = format!(r"{base}\{name}");
-            let mut c = Candidate::new(Group::BrokenRef, "路径", LeftoverKind::RegKey, target, "程序路径 → 文件不存在", paths(vec![t], wow(root)));
+            let mut c = Candidate::new(Group::BrokenRef, tr("路径", "App path"), LeftoverKind::RegKey, target, tr("程序路径 → 文件不存在", "App path → file missing"), paths(vec![t], wow(root)));
             c.name = Some(name);
             out.push(c);
         }
@@ -106,10 +107,10 @@ pub fn classes(root: &str) -> Vec<Candidate> {
                 }
                 let mut c = Candidate::new(
                     Group::BrokenRef,
-                    "关联",
+                    tr("关联", "File type"),
                     LeftoverKind::RegValue,
                     format!(r"{root}\{n}\OpenWithProgids"),
-                    format!("{n} 的打开方式 → 「{pid}」已不存在"),
+                    tf!("{n} 的打开方式 → 「{pid}」已不存在", "{n} opens with → \"{pid}\", which no longer exists"),
                     Check::NoProgId(pid.clone()),
                 );
                 c.value = Some(pid.clone());
@@ -121,7 +122,7 @@ pub fn classes(root: &str) -> Vec<Candidate> {
             let Ok(cmd) = rk.open_subkey(format!(r"{n}\shell\open\command")) else { continue };
             let Some(line) = default_str(&cmd) else { continue };
             let Some(t) = target_of(&line) else { continue };
-            let mut c = Candidate::new(Group::BrokenRef, "关联", LeftoverKind::RegKey, format!(r"{root}\{n}"), "文件关联 → 程序已删除", paths(vec![t], w));
+            let mut c = Candidate::new(Group::BrokenRef, tr("关联", "File type"), LeftoverKind::RegKey, format!(r"{root}\{n}"), tr("文件关联 → 程序已删除", "File association → program removed"), paths(vec![t], w));
             c.name = Some(n.clone());
             out.push(c);
         }
@@ -134,7 +135,7 @@ pub fn classes(root: &str) -> Vec<Candidate> {
                 let Ok(cmd) = sk.open_subkey(format!(r"{verb}\command")) else { continue };
                 let Some(line) = default_str(&cmd) else { continue };
                 let Some(t) = target_of(&line) else { continue };
-                let mut c = Candidate::new(Group::BrokenRef, "右键", LeftoverKind::RegKey, format!(r"{shell}\{verb}"), "右键菜单 → 程序已删除", paths(vec![t], w));
+                let mut c = Candidate::new(Group::BrokenRef, tr("右键", "Context menu"), LeftoverKind::RegKey, format!(r"{shell}\{verb}"), tr("右键菜单 → 程序已删除", "Context menu → program removed"), paths(vec![t], w));
                 c.name = Some(verb);
                 out.push(c);
             }
@@ -152,7 +153,7 @@ pub fn classes(root: &str) -> Vec<Candidate> {
                     }
                 };
                 let Some(dll) = clsid_server(&clsid) else { continue };
-                let mut c = Candidate::new(Group::BrokenRef, "右键", LeftoverKind::RegKey, format!(r"{handlers}\{name}"), "右键菜单扩展 → 文件不存在", paths(vec![dll], false));
+                let mut c = Candidate::new(Group::BrokenRef, tr("右键", "Context menu"), LeftoverKind::RegKey, format!(r"{handlers}\{name}"), tr("右键菜单扩展 → 文件不存在", "Context menu extension → file missing"), paths(vec![dll], false));
                 c.name = Some(name);
                 out.push(c);
             }
@@ -196,7 +197,7 @@ pub fn clsids() -> Vec<Candidate> {
             if ps.is_empty() {
                 continue;
             }
-            let mut c = Candidate::new(Group::BrokenRef, "COM", LeftoverKind::RegKey, format!(r"{root}\{guid}"), "COM 组件 → 文件不存在，系统相关，默认不选", paths(ps, *w));
+            let mut c = Candidate::new(Group::BrokenRef, "COM", LeftoverKind::RegKey, format!(r"{root}\{guid}"), tr("COM 组件 → 文件不存在，系统相关，默认不选", "COM component → file missing; system-related, not selected by default"), paths(ps, *w));
             c.cap = Confidence::Low;
             out.push(c);
         }

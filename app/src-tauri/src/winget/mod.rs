@@ -5,6 +5,7 @@
 
 pub mod parse;
 
+use crate::i18n::tr;
 use crate::inventory::Program;
 use parse::{Parsed, Row};
 use serde::Serialize;
@@ -35,10 +36,10 @@ pub enum WingetError {
 impl WingetError {
     pub fn message(&self) -> String {
         match self {
-            Self::Missing => "系统里没有 winget".into(),
-            Self::NeedAgreement { .. } => "需要先同意 winget 软件源协议".into(),
-            Self::Unrecognized { .. } => "winget 输出格式无法识别".into(),
-            Self::Failed { code, .. } => format!("winget 出错（{}）", hex(*code)),
+            Self::Missing => tr("系统里没有 winget", "winget isn't installed").into(),
+            Self::NeedAgreement { .. } => tr("需要先同意 winget 软件源协议", "The winget source agreement must be accepted first").into(),
+            Self::Unrecognized { .. } => tr("winget 输出格式无法识别", "winget output wasn't recognized").into(),
+            Self::Failed { code, .. } => tf!("winget 出错（{}）", "winget error ({})", hex(*code)),
             Self::Other { message } => message.clone(),
         }
     }
@@ -68,7 +69,7 @@ fn command(args: &[&str]) -> Command {
 /// 跑一次 winget，收集全部输出（stdout + stderr），超时就结束它
 fn run(args: &[&str], timeout: Duration) -> Result<(i32, String), WingetError> {
     let mut child = command(args).spawn().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound { WingetError::Missing } else { WingetError::Other { message: format!("启动 winget 失败：{e}") } }
+        if e.kind() == std::io::ErrorKind::NotFound { WingetError::Missing } else { WingetError::Other { message: tf!("启动 winget 失败：{e}", "Starting winget failed: {e}") } }
     })?;
     let mut out = child.stdout.take().unwrap();
     let mut err = child.stderr.take().unwrap();
@@ -90,7 +91,7 @@ fn run(args: &[&str], timeout: Duration) -> Result<(i32, String), WingetError> {
         if start.elapsed() > timeout {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(WingetError::Other { message: "winget 很久没有响应，已停止".into() });
+            return Err(WingetError::Other { message: tr("winget 很久没有响应，已停止", "winget stopped responding and was stopped").into() });
         }
         std::thread::sleep(Duration::from_millis(100));
     };
@@ -163,12 +164,12 @@ pub struct UpgradeResult {
 /// msstore 出错（比如 0x8A15003B）就会让整个更新失败。
 pub fn upgrade(id: &str, source: Option<&str>, accept: bool, on_line: impl Fn(&str)) -> Result<UpgradeResult, String> {
     if !parse::valid_id(id) {
-        return Err(format!("包 id 不合法：{id}"));
+        return Err(tf!("包 id 不合法：{id}", "Invalid package id: {id}"));
     }
     let mut args = vec!["upgrade", "--id", id, "--exact", "--silent", "--disable-interactivity"];
     if let Some(s) = source {
         if !parse::valid_id(s) {
-            return Err(format!("源名称不合法：{s}"));
+            return Err(tf!("源名称不合法：{s}", "Invalid source name: {s}"));
         }
         args.extend_from_slice(&["--source", s]);
     }
@@ -177,7 +178,7 @@ pub fn upgrade(id: &str, source: Option<&str>, accept: bool, on_line: impl Fn(&s
     }
     let mut cmd = command(&args);
     cmd.stderr(Stdio::null());
-    let mut child = cmd.spawn().map_err(|e| format!("启动 winget 失败：{e}"))?;
+    let mut child = cmd.spawn().map_err(|e| tf!("启动 winget 失败：{e}", "Starting winget failed: {e}"))?;
     let mut out = child.stdout.take().unwrap();
     let mut all = Vec::new();
     let mut cur = Vec::new();

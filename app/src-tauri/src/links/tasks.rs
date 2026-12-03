@@ -33,7 +33,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<LinkItem>, depth: usize) {
                 kind: LinkKind::Task,
                 name: rel.clone(),
                 target,
-                location: format!(r"计划任务 {rel}"),
+                location: tf!(r"计划任务 {rel}", r"Scheduled task {rel}"),
                 note: None,
             });
         }

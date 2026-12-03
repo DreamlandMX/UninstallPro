@@ -1,5 +1,6 @@
 //! 服务和驱动：HKLM\SYSTEM\CurrentControlSet\Services
 
+use crate::i18n::tr;
 use super::{LinkItem, LinkKind, target_of};
 use winreg::RegKey;
 use winreg::enums::HKEY_LOCAL_MACHINE;
@@ -31,11 +32,11 @@ pub fn list() -> Vec<LinkItem> {
 
 pub fn start_name(start: u32) -> &'static str {
     match start {
-        0 => "引导",
-        1 => "系统",
-        2 => "自动",
-        3 => "手动",
-        4 => "已禁用",
-        _ => "未知",
+        0 => tr("引导", "Boot"),
+        1 => tr("系统", "System"),
+        2 => tr("自动", "Automatic"),
+        3 => tr("手动", "Manual"),
+        4 => tr("已禁用", "Disabled"),
+        _ => tr("未知", "Unknown"),
     }
 }

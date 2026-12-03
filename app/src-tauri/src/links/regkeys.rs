@@ -1,5 +1,6 @@
 //! 程序在注册表里的键：卸载项、SOFTWARE 下以它命名的键、以及各关联项登记的位置。
 
+use crate::i18n::tr;
 use super::{LinkItem, LinkKind};
 use crate::inventory::Program;
 use crate::names::Keys;
@@ -71,7 +72,7 @@ const MAX_VALUES: u32 = 50_000;
 pub fn for_program(p: &Program, roots: &SoftwareRoots, links: &[&LinkItem]) -> Vec<RegKeyItem> {
     let mut out: Vec<RegKeyItem> = Vec::new();
     if let Some(k) = &p.reg_key {
-        push(&mut out, k, "卸载项");
+        push(&mut out, k, tr("卸载项", "Uninstall entry"));
     }
     let keys = Keys::for_program(p);
     if !keys.is_empty() {
@@ -79,12 +80,12 @@ pub fn for_program(p: &Program, roots: &SoftwareRoots, links: &[&LinkItem]) -> V
             let Ok(base) = r.hive.key().open_subkey_with_flags(r.open, KEY_READ | r.flags) else { continue };
             for n in &r.names {
                 if keys.matches_top(n) {
-                    push(&mut out, &format!(r"{}\{n}", r.shown), "以程序名命名");
+                    push(&mut out, &format!(r"{}\{n}", r.shown), tr("以程序名命名", "Named after the program"));
                 } else if keys.matches_publisher(n) {
                     let Ok(pk) = base.open_subkey_with_flags(n, KEY_READ | r.flags) else { continue };
                     for sub in pk.enum_keys().flatten() {
                         if keys.matches_product(&sub) || keys.matches_top(&sub) {
-                            push(&mut out, &format!(r"{}\{n}\{sub}", r.shown), "发布者 \\ 程序名");
+                            push(&mut out, &format!(r"{}\{n}\{sub}", r.shown), tr("发布者 \\ 程序名", "Publisher \\ program"));
                         }
                     }
                 }
@@ -96,13 +97,13 @@ pub fn for_program(p: &Program, roots: &SoftwareRoots, links: &[&LinkItem]) -> V
             continue;
         }
         let why = match l.kind {
-            LinkKind::Service => "服务",
-            LinkKind::Driver => "驱动",
-            LinkKind::Startup => "开机自启",
-            LinkKind::ContextMenu => "右键菜单",
-            LinkKind::FileAssoc => "文件关联",
-            LinkKind::AppPath => "程序路径",
-            LinkKind::Task => "计划任务",
+            LinkKind::Service => tr("服务", "Service"),
+            LinkKind::Driver => tr("驱动", "Driver"),
+            LinkKind::Startup => tr("开机自启", "Startup"),
+            LinkKind::ContextMenu => tr("右键菜单", "Context menu"),
+            LinkKind::FileAssoc => tr("文件关联", "File association"),
+            LinkKind::AppPath => tr("程序路径", "App path"),
+            LinkKind::Task => tr("计划任务", "Scheduled task"),
         };
         push(&mut out, &l.location, why);
     }

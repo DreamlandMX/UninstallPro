@@ -1,5 +1,6 @@
 //! 删除前的最后一道检查：系统关键文件夹和注册表键在这里直接拒绝，不靠界面勾选保护。
 
+use crate::i18n::tr;
 use crate::safety;
 use std::path::Path;
 
@@ -7,41 +8,41 @@ use std::path::Path;
 pub fn check_path(p: &Path, other_install_dirs: &[String]) -> Result<(), String> {
     let s = p.to_string_lossy();
     if !p.is_absolute() || s.starts_with(r"\\") {
-        return Err("不是本机的完整路径".into());
+        return Err(tr("不是本机的完整路径", "Not a full local path").into());
     }
     if safety::is_protected(p) {
-        return Err("系统关键文件夹".into());
+        return Err(tr("系统关键文件夹", "Critical system folder").into());
     }
     if safety::is_under_windows(p) {
-        return Err("在 Windows 目录下".into());
+        return Err(tr("在 Windows 目录下", "Under the Windows folder").into());
     }
     let k = norm(&s);
     // 商店应用的包文件夹由 Windows 管理（可能还被其他用户使用）
     if let Some(pf) = std::env::var_os("ProgramFiles") {
         let wa = norm(&format!(r"{}\WindowsApps", pf.to_string_lossy()));
         if k == wa || k.starts_with(&(wa + "\\")) {
-            return Err("商店应用的系统文件夹，由 Windows 管理".into());
+            return Err(tr("商店应用的系统文件夹，由 Windows 管理", "Store app system folder managed by Windows").into());
         }
     }
     if k.contains(r"\$recycle.bin") || k.contains(r"\system volume information") {
-        return Err("系统文件夹".into());
+        return Err(tr("系统文件夹", "System folder").into());
     }
     if let Some(own) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| norm(&d.to_string_lossy()))) {
         if own == k || own.starts_with(&(k.clone() + "\\")) {
-            return Err("UninstallPro 自己的文件夹".into());
+            return Err(tr("UninstallPro 自己的文件夹", "UninstallPro's own folder").into());
         }
     }
     if let Some(h) = crate::cleanup::journal::root() {
         let hk = norm(&h.to_string_lossy());
         if hk == k || hk.starts_with(&(k.clone() + "\\")) || k.starts_with(&(hk + "\\")) {
-            return Err("卸载历史的备份文件夹".into());
+            return Err(tr("卸载历史的备份文件夹", "Uninstall history backup folder").into());
         }
     }
     // 不能连带删掉其他已安装程序
     for d in other_install_dirs {
         let dk = norm(d);
         if dk.len() > 3 && (dk == k || dk.starts_with(&(k.clone() + "\\"))) {
-            return Err("里面有其他已安装的程序".into());
+            return Err(tr("里面有其他已安装的程序", "Contains other installed programs").into());
         }
     }
     Ok(())
@@ -73,7 +74,7 @@ const HKCR_PROTECTED: &[&str] = &[
 pub fn check_reg(path: &str, allow_service: bool) -> Result<(), String> {
     let parts: Vec<&str> = path.split('\\').filter(|s| !s.is_empty()).collect();
     if parts.len() < 2 || path.contains("\\\\") {
-        return Err("路径不完整".into());
+        return Err(tr("路径不完整", "Incomplete path").into());
     }
     let hive = parts[0].to_ascii_uppercase();
     let lower: Vec<String> = parts.iter().map(|s| s.to_ascii_lowercase()).collect();
@@ -88,42 +89,42 @@ pub fn check_reg(path: &str, allow_service: bool) -> Result<(), String> {
                         && lower[2] == "currentcontrolset"
                         && lower[3] == "services"
                         && !CONTAINER_NAMES.contains(&last);
-                    return if allow_service && svc { Ok(()) } else { Err("系统注册表 (HKLM\\SYSTEM)".into()) };
+                    return if allow_service && svc { Ok(()) } else { Err(tr("系统注册表 (HKLM\\SYSTEM)", "System registry (HKLM\\SYSTEM)").into()) };
                 }
-                _ => return Err("系统注册表".into()),
+                _ => return Err(tr("系统注册表", "System registry").into()),
             }
             if lower.len() >= 4 && lower[2] == "microsoft" && lower[3] == "windows nt" {
-                return Err("Windows NT 系统键".into());
+                return Err(tr("Windows NT 系统键", "Windows NT system key").into());
             }
             if lower.len() >= 4 && lower[2] == "wow6432node" && lower[3] == "microsoft" && lower.len() >= 5 && lower[4] == "windows nt" {
-                return Err("Windows NT 系统键".into());
+                return Err(tr("Windows NT 系统键", "Windows NT system key").into());
             }
             if lower.len() < 3 {
-                return Err("顶层系统键".into());
+                return Err(tr("顶层系统键", "Top-level system key").into());
             }
         }
         "HKCU" => {
             if lower[1] != "software" {
-                return Err("只允许 HKCU\\Software 下的键".into());
+                return Err(tr("只允许 HKCU\\Software 下的键", "Only keys under HKCU\\Software are allowed").into());
             }
             if lower.len() < 3 {
-                return Err("顶层系统键".into());
+                return Err(tr("顶层系统键", "Top-level system key").into());
             }
         }
         "HKCR" => {
             if lower.len() == 2 && (last.starts_with('.') || HKCR_PROTECTED.contains(&last)) {
-                return Err("系统文件类型键".into());
+                return Err(tr("系统文件类型键", "System file type key").into());
             }
         }
-        _ => return Err("不支持的注册表根".into()),
+        _ => return Err(tr("不支持的注册表根", "Unsupported registry root").into()),
     }
     if CONTAINER_NAMES.contains(&last) {
-        return Err("系统结构键".into());
+        return Err(tr("系统结构键", "System structure key").into());
     }
     // Classes 下面同样按 HKCR 规则
     if let Some(i) = lower.iter().position(|s| s == "classes") {
         if lower.len() == i + 2 && (last.starts_with('.') || HKCR_PROTECTED.contains(&last)) {
-            return Err("系统文件类型键".into());
+            return Err(tr("系统文件类型键", "System file type key").into());
         }
     }
     Ok(())
@@ -132,15 +133,15 @@ pub fn check_reg(path: &str, allow_service: bool) -> Result<(), String> {
 /// 注册表「键\值名」里的值能不能删：所在的键不能是根，值名不能为空
 pub fn check_reg_value(key: &str, value: &str) -> Result<(), String> {
     if value.is_empty() {
-        return Err("默认值不单独删除".into());
+        return Err(tr("默认值不单独删除", "Default values aren't deleted on their own").into());
     }
     let parts: Vec<&str> = key.split('\\').filter(|s| !s.is_empty()).collect();
     if parts.len() < 3 {
-        return Err("路径不完整".into());
+        return Err(tr("路径不完整", "Incomplete path").into());
     }
     let hive = parts[0].to_ascii_uppercase();
     if !matches!(hive.as_str(), "HKLM" | "HKCU") || !parts[1].eq_ignore_ascii_case("software") {
-        return Err("只允许 SOFTWARE 下的值".into());
+        return Err(tr("只允许 SOFTWARE 下的值", "Only values under SOFTWARE are allowed").into());
     }
     Ok(())
 }

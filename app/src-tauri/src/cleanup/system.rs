@@ -1,5 +1,6 @@
 //! 服务和计划任务：备份、删除、还原。
 
+use crate::i18n::tr;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
@@ -104,7 +105,7 @@ pub fn query_service_config(name: &str) -> Result<ServiceConfig, String> {
                 service_type: c.dwServiceType.0,
                 start_type: c.dwStartType.0,
                 error_control: c.dwErrorControl.0,
-                binary_path: pwstr(c.lpBinaryPathName).ok_or("服务没有程序路径")?,
+                binary_path: pwstr(c.lpBinaryPathName).ok_or(tr("服务没有程序路径", "Service has no program path"))?,
                 load_order_group: pwstr(c.lpLoadOrderGroup),
                 dependencies: multi_sz(c.lpDependencies),
                 account: pwstr(c.lpServiceStartName),
@@ -169,7 +170,7 @@ pub fn recreate_service(name: &str, c: &ServiceConfig) -> Result<(), String> {
                 Ok(())
             }
             Err(e) if e.code() == windows::Win32::Foundation::ERROR_SERVICE_MARKED_FOR_DELETE.to_hresult() => {
-                Err("服务删除还没完成（它当时在运行），重启电脑后再还原".into())
+                Err(tr("服务删除还没完成（它当时在运行），重启电脑后再还原", "Service deletion isn't finished (it was running); restart the PC, then restore").into())
             }
             Err(e) => Err(e.message()),
         }
@@ -228,7 +229,7 @@ pub fn task_exists(name: &str) -> bool {
 }
 
 pub fn backup_task(name: &str, dest: &Path) -> Result<(), String> {
-    let src = task_file(name).ok_or("无效的任务名")?;
+    let src = task_file(name).ok_or(tr("无效的任务名", "Invalid task name"))?;
     std::fs::copy(&src, dest).map_err(|e| e.to_string())?;
     Ok(())
 }

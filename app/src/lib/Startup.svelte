@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { onMount } from "svelte";
   import type { Autorun, AutorunKind } from "./api";
   import { autoruns, load, toggle } from "./autorunlist.svelte";
 
-  const TABS: { id: AutorunKind; label: string }[] = [
-    { id: "startup", label: "开机自启" },
-    { id: "service", label: "服务" },
-    { id: "task", label: "计划任务" },
-  ];
+  const TABS = $derived<{ id: AutorunKind; label: string }[]>([
+    { id: "startup", label: t("开机自启", "Startup") },
+    { id: "service", label: t("服务", "Services") },
+    { id: "task", label: t("计划任务", "Scheduled tasks") },
+  ]);
 
   let tab = $state<AutorunKind>("startup");
   let showBuiltin = $state(false);
@@ -20,64 +21,65 @@
   const count = (k: AutorunKind) => shown.filter((a) => a.kind === k).length;
   const rows = $derived(shown.filter((a) => a.kind === tab));
   const enabledCount = $derived(rows.filter((a) => a.enabled).length);
+  const tabLabel = $derived(TABS.find((x) => x.id === tab)!.label);
   const serviceChanged = $derived(autoruns.changedServices.length > 0);
 
   function stateText(a: Autorun): string {
     if (a.kind === "service") return a.note ?? "";
-    if (a.note === "仅下次") return "仅下次";
-    return a.enabled ? "已启用" : "已禁用";
+    if (a.once) return t("仅下次", "Next boot only");
+    return a.enabled ? t("已启用", "Enabled") : t("已禁用", "Disabled");
   }
   function where(a: Autorun): string {
-    return `${a.target}\n登记在：${a.location}`;
+    return `${a.target}\n${t("登记在：", "Registered at: ")}${a.location}`;
   }
 </script>
 
 <section class="main">
   <header class="head">
-    <h1>启动项与服务{#if autoruns.loaded}<span class="cnt">{rows.length} 项，{enabledCount} 项启用</span>{/if}</h1>
+    <h1>{t("启动项与服务", "Startup & services")}{#if autoruns.loaded}<span class="cnt">{t(`${rows.length} 项，${enabledCount} 项启用`, `${rows.length} items, ${enabledCount} enabled`)}</span>{/if}</h1>
     <span class="sp"></span>
     <label class="chk">
       <input type="checkbox" bind:checked={showBuiltin} />
-      显示 Windows 自带的
+      {t("显示 Windows 自带的", "Show built-in Windows items")}
     </label>
-    <button class="btn" disabled={autoruns.loading} onclick={load}>{autoruns.loading ? "正在读取…" : "刷新"}</button>
+    <button class="btn" disabled={autoruns.loading} onclick={load}>{autoruns.loading ? t("正在读取…", "Loading…") : t("刷新", "Refresh")}</button>
   </header>
 
   <div class="filters">
-    {#each TABS as t (t.id)}
-      <button class:on={tab === t.id} onclick={() => (tab = t.id)}>{t.label}{#if autoruns.loaded}&nbsp;{count(t.id)}{/if}</button>
+    {#each TABS as tb (tb.id)}
+      <button class:on={tab === tb.id} onclick={() => (tab = tb.id)}>{tb.label}{#if autoruns.loaded}&nbsp;{count(tb.id)}{/if}</button>
     {/each}
   </div>
 
   <div class="body">
     {#if autoruns.loading && !autoruns.loaded}
-      <div class="state"><p class="dim">正在读取启动项、服务和计划任务…</p></div>
+      <div class="state"><p class="dim">{t("正在读取启动项、服务和计划任务…", "Reading startup items, services and scheduled tasks…")}</p></div>
     {:else if autoruns.error && !autoruns.loaded}
       <div class="state">
-        <h2>读取失败</h2>
+        <h2>{t("读取失败", "Couldn't read them")}</h2>
         <p class="err">{autoruns.error}</p>
-        <div class="acts"><button class="btn p" onclick={load}>重试</button></div>
+        <div class="acts"><button class="btn p" onclick={load}>{t("重试", "Retry")}</button></div>
       </div>
     {:else}
       <div class="summary">
         {#if tab === "startup"}
-          <p>禁用后开机不再运行，和任务管理器里的「启动应用」是同一个开关，随时可以重新启用。</p>
+          <p>{t("禁用后开机不再运行，和任务管理器里的「启动应用」是同一个开关，随时可以重新启用。", "Disabled items don't run at startup. It's the same switch as Startup apps in Task Manager, and you can turn it back on anytime.")}</p>
         {:else if tab === "service"}
-          <p>禁用会把服务的启动类型改为「已禁用」，重新启用时恢复原来的类型。正在运行的服务不会被停止，重启电脑后生效。</p>
-          {#if serviceChanged}<p class="note">已修改服务的启动类型，重启电脑后生效。</p>{/if}
+          <p>{t("禁用会把服务的启动类型改为「已禁用」，重新启用时恢复原来的类型。正在运行的服务不会被停止，重启电脑后生效。", "Disabling sets the service's startup type to Disabled; enabling restores the original type. Running services aren't stopped; the change takes effect after a restart.")}</p>
+          {#if serviceChanged}<p class="note">{t("已修改服务的启动类型，重启电脑后生效。", "Service startup type changed. Restart your PC for it to take effect.")}</p>{/if}
         {:else}
-          <p>禁用后任务不再按计划运行，随时可以重新启用。</p>
+          <p>{t("禁用后任务不再按计划运行，随时可以重新启用。", "Disabled tasks don't run on schedule. You can turn them back on anytime.")}</p>
         {/if}
         {#if autoruns.error}<p class="err">{autoruns.error}</p>{/if}
       </div>
       {#if rows.length === 0}
-        <div class="state"><p class="dim">没有{TABS.find((t) => t.id === tab)!.label}{showBuiltin ? "" : "（不含 Windows 自带的）"}。</p></div>
+        <div class="state"><p class="dim">{t(`没有${tabLabel}${showBuiltin ? "" : "（不含 Windows 自带的）"}。`, `No ${tabLabel.toLowerCase()}${showBuiltin ? "" : " (excluding built-in Windows items)"}.`)}</p></div>
       {:else}
         <div class="group">
           <div class="gh">
-            <span class="c-name">名称</span>
-            <span class="c-owner">所属程序</span>
-            <span class="c-state">{tab === "service" ? "启动类型" : "状态"}</span>
+            <span class="c-name">{t("名称", "Name")}</span>
+            <span class="c-owner">{t("所属程序", "Program")}</span>
+            <span class="c-state">{tab === "service" ? t("启动类型", "Startup type") : t("状态", "Status")}</span>
             <span class="c-sw"></span>
           </div>
           {#each rows as a (a.id)}
@@ -92,7 +94,7 @@
                   <span class="mono ell">{a.target}</span>
                 {/if}
               </span>
-              <span class="c-owner ell" class:faint={!a.owner} title={a.owner ?? ""}>{a.builtin ? "Windows" : a.owner ?? "未知"}</span>
+              <span class="c-owner ell" class:faint={!a.owner} title={a.owner ?? ""}>{a.builtin ? "Windows" : a.owner ?? t("未知", "Unknown")}</span>
               <span class="c-state">{stateText(a)}</span>
               <span class="c-sw">
                 <button
@@ -101,9 +103,9 @@
                   class:busy
                   role="switch"
                   aria-checked={a.enabled}
-                  aria-label={a.enabled ? `禁用 ${a.name}` : `启用 ${a.name}`}
+                  aria-label={a.enabled ? t(`禁用 ${a.name}`, `Disable ${a.name}`) : t(`启用 ${a.name}`, `Enable ${a.name}`)}
                   disabled={!!a.locked || busy}
-                  title={a.locked ?? (a.enabled ? "禁用" : "启用")}
+                  title={a.locked ?? (a.enabled ? t("禁用", "Disable") : t("启用", "Enable"))}
                   onclick={() => toggle(a)}
                 ></button>
               </span>

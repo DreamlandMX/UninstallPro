@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { onMount } from "svelte";
   import { openLink } from "./api";
   import { agree, declineAgreement } from "./updates.svelte";
@@ -21,10 +22,12 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && declineAgreement()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ag-t">
-    <h2 id="ag-t">使用 winget 前需要同意协议</h2>
+    <h2 id="ag-t">{t("使用 winget 前需要同意协议", "Agree to the winget terms first")}</h2>
     <p class="intro">
-      检查和更新程序用的是 Windows 自带的 winget，它会从微软的软件源查询和下载安装包。继续即表示同意 winget 软件源的协议；
-      更新某个程序时，也同意该程序自己的许可协议。
+      {t(
+        "检查和更新程序用的是 Windows 自带的 winget，它会从微软的软件源查询和下载安装包。继续即表示同意 winget 软件源的协议；更新某个程序时，也同意该程序自己的许可协议。",
+        "Checking for and installing updates uses winget, which comes with Windows and looks up and downloads installers from Microsoft's package source. By continuing you agree to the winget source terms, and when you update a program, to that program's own license.",
+      )}
     </p>
     {#if links.length > 0}
       <ul class="links">
@@ -34,14 +37,14 @@
       </ul>
     {/if}
     {#if text}
-      <button class="link small" aria-expanded={showRaw} onclick={() => (showRaw = !showRaw)}>{showRaw ? "收起 winget 原文" : "查看 winget 原文"}</button>
+      <button class="link small" aria-expanded={showRaw} onclick={() => (showRaw = !showRaw)}>{showRaw ? t("收起 winget 原文", "Hide winget's original text") : t("查看 winget 原文", "Show winget's original text")}</button>
       {#if showRaw}<pre class="raw">{text}</pre>{/if}
     {/if}
-    <p class="note">只会记住你同意过；以后可以在「设置」里撤销。</p>
+    <p class="note">{t("只会记住你同意过；以后可以在「设置」里撤销。", "Only the fact that you agreed is saved. You can withdraw it later in Settings.")}</p>
     <div class="acts">
       <span class="sp"></span>
-      <button class="btn" onclick={declineAgreement}>取消</button>
-      <button class="btn p" bind:this={okBtn} onclick={agree}>同意并继续</button>
+      <button class="btn" onclick={declineAgreement}>{t("取消", "Cancel")}</button>
+      <button class="btn p" bind:this={okBtn} onclick={agree}>{t("同意并继续", "Agree and continue")}</button>
     </div>
   </div>
 </div>

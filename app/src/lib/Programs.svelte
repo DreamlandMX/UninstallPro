@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import AppIcon from "./AppIcon.svelte";
   import Drawer from "./Drawer.svelte";
@@ -49,8 +50,8 @@
 
   function passesFilter(p: Program): boolean {
     if (filter === "unused") {
-      const t = store.lastUsed[p.id];
-      return t == null || daysSince(t) >= UNUSED_DAYS;
+      const at = store.lastUsed[p.id];
+      return at == null || daysSince(at) >= UNUSED_DAYS;
     }
     if (filter === "recent") {
       if (!p.installDate) return false;
@@ -98,9 +99,9 @@
   const otherUps = $derived(category === "program" && filter === "updates" ? others() : []);
   const upBusy = $derived(flow.phase !== "idle" || batchActive());
   function upTitle(u: Upgradable): string {
-    if (upd.running && upd.running !== u.id) return "已经有一个更新在进行";
-    if (upBusy) return "卸载进行中，完成后再更新";
-    return `用 winget 更新到 ${u.available}`;
+    if (upd.running && upd.running !== u.id) return t("已经有一个更新在进行", "Another update is in progress");
+    if (upBusy) return t("卸载进行中，完成后再更新", "An uninstall is in progress; update once it finishes");
+    return t(`用 winget 更新到 ${u.available}`, `Update to ${u.available} with winget`);
   }
   // 检查完有结果就切到「有更新」，让结果一眼可见
   async function checkNow() {
@@ -118,7 +119,7 @@
   }
   function uncheckableWhy(p: Program): string {
     const a = mainAction(p, false);
-    return a.disabled ? a.title : "没有找到它的卸载程序，请单独强制删除";
+    return a.disabled ? a.title : t("没有找到它的卸载程序，请单独强制删除", "No uninstaller found; force remove it on its own");
   }
   let checked = $state<string[]>([]);
   let anchor = $state<number | null>(null);
@@ -193,19 +194,19 @@
       y: r.bottom + 4,
       more: true,
       items: [
-        { label: "强制卸载…", title: "卸载不在列表里的程序：选它的 exe、快捷方式、文件夹或正在运行的它", run: () => (forceOpen = true) },
+        { label: t("强制卸载…", "Force uninstall…"), title: t("卸载不在列表里的程序：选它的 exe、快捷方式、文件夹或正在运行的它", "Uninstall a program that isn't in the list: pick its exe, shortcut, folder or running process"), run: () => (forceOpen = true) },
         {
-          label: "追踪安装…",
+          label: t("追踪安装…", "Trace an install…"),
           disabled: busy,
-          title: busy ? "已经有一个卸载在进行" : "运行一个安装包并记下它放进系统的东西，以后卸载时一项不漏",
+          title: busy ? t("已经有一个卸载在进行", "Another uninstall is in progress") : t("运行一个安装包并记下它放进系统的东西，以后卸载时一项不漏", "Run an installer and record everything it adds, so uninstalling it later misses nothing"),
           run: () => (trace.open = true),
         },
         "sep",
-        { label: "导出为表格 (CSV)", disabled: !!upd.exporting, title: "名称、版本、发布者、大小、安装位置等，保存到「文档」里的 UninstallPro 文件夹", run: () => void exportList("csv") },
+        { label: t("导出为表格 (CSV)", "Export as spreadsheet (CSV)"), disabled: !!upd.exporting, title: t("名称、版本、发布者、大小、安装位置等，保存到「文档」里的 UninstallPro 文件夹", "Name, version, publisher, size, install location and more, saved to the UninstallPro folder in Documents"), run: () => void exportList("csv") },
         {
-          label: "导出为 winget 清单",
+          label: t("导出为 winget 清单", "Export as winget list"),
           disabled: !upd.version || !!upd.exporting,
-          title: upd.version ? "换电脑后用 winget import 一次装回来；winget 里没有的另附一份名单" : "系统里没有 winget",
+          title: upd.version ? t("换电脑后用 winget import 一次装回来；winget 里没有的另附一份名单", "On a new PC, reinstall everything at once with winget import; programs winget doesn't have get a separate list") : t("系统里没有 winget", "winget isn't installed on this PC"),
           run: () => void exportList("winget"),
         },
       ],
@@ -221,11 +222,11 @@
       y: e.clientY,
       items: [
         many
-          ? { label: `卸载所选 ${checked.length} 个`, primary: true, disabled: busy, title: busy ? "已经有一个卸载在进行" : "", run: uninstallChecked }
+          ? { label: t(`卸载所选 ${checked.length} 个`, `Uninstall ${checked.length} selected`), primary: true, disabled: busy, title: busy ? t("已经有一个卸载在进行", "Another uninstall is in progress") : "", run: uninstallChecked }
           : { label: act.label, primary: true, disabled: act.disabled, title: act.title, run: () => void start(p, act.force) },
         "sep",
-        { label: "打开安装位置", disabled: !p.installLocation, title: p.installLocation ? "" : "注册表没有记录安装位置", run: () => void revealInFolder(p.installLocation!).catch(() => {}) },
-        { label: "复制名称", run: () => void navigator.clipboard?.writeText(p.name).catch(() => {}) },
+        { label: t("打开安装位置", "Open install location"), disabled: !p.installLocation, title: p.installLocation ? "" : t("注册表没有记录安装位置", "The registry has no install location for it"), run: () => void revealInFolder(p.installLocation!).catch(() => {}) },
+        { label: t("复制名称", "Copy name"), run: () => void navigator.clipboard?.writeText(p.name).catch(() => {}) },
       ],
     };
   }
@@ -266,33 +267,33 @@
   <header class="head">
     <h1>{title}<span class="cnt">{store.loaded ? inCategory.length : ""}</span></h1>
     <span class="sp"></span>
-    <button class="btn ghost" onclick={() => refresh()} disabled={store.loading} title="刷新 (F5)">刷新</button>
+    <button class="btn ghost" onclick={() => refresh()} disabled={store.loading} title={t("刷新 (F5)", "Refresh (F5)")}>{t("刷新", "Refresh")}</button>
     {#if upd.version}
-      <button class="btn ghost" onclick={checkNow} disabled={upd.checking} title="用 Windows 自带的 winget 查哪些程序有新版本（会联网）">
-        {upd.checking ? "正在检查更新…" : "检查更新"}
+      <button class="btn ghost" onclick={checkNow} disabled={upd.checking} title={t("用 Windows 自带的 winget 查哪些程序有新版本（会联网）", "Use winget, which comes with Windows, to see which programs have new versions (goes online)")}>
+        {upd.checking ? t("正在检查更新…", "Checking for updates…") : t("检查更新", "Check for updates")}
       </button>
     {/if}
-    <button class="btn ghost" aria-haspopup="menu" aria-expanded={!!menu && menu.more} onclick={openMore}>更多</button>
+    <button class="btn ghost" aria-haspopup="menu" aria-expanded={!!menu && menu.more} onclick={openMore}>{t("更多", "More")}</button>
     <label class="search">
       <Icon name="search" />
-      <input bind:this={searchEl} bind:value={query} placeholder="搜索名称、发布者、路径" spellcheck="false" />
+      <input bind:this={searchEl} bind:value={query} placeholder={t("搜索名称、发布者、路径", "Search name, publisher, path")} spellcheck="false" />
       {#if !query}<kbd>Ctrl F</kbd>{/if}
     </label>
   </header>
 
   <div class="filters">
-    <button class:on={filter === "all"} onclick={() => (filter = "all")}>全部</button>
-    <button class:on={filter === "unused"} onclick={() => (filter = "unused")}>{UNUSED_DAYS} 天未使用</button>
-    <button class:on={filter === "recent"} onclick={() => (filter = "recent")}>最近 {RECENT_DAYS} 天安装</button>
-    <button class:on={filter === "big"} onclick={() => (filter = "big")}>大于 1 GB</button>
-    <button class:on={filter === "service"} onclick={() => (filter = "service")}>含服务</button>
-    <button class:on={filter === "startup"} onclick={() => (filter = "startup")}>开机自启</button>
+    <button class:on={filter === "all"} onclick={() => (filter = "all")}>{t("全部", "All")}</button>
+    <button class:on={filter === "unused"} onclick={() => (filter = "unused")}>{t(`${UNUSED_DAYS} 天未使用`, `Unused ${UNUSED_DAYS} days`)}</button>
+    <button class:on={filter === "recent"} onclick={() => (filter = "recent")}>{t(`最近 ${RECENT_DAYS} 天安装`, `Installed in last ${RECENT_DAYS} days`)}</button>
+    <button class:on={filter === "big"} onclick={() => (filter = "big")}>{t("大于 1 GB", "Over 1 GB")}</button>
+    <button class:on={filter === "service"} onclick={() => (filter = "service")}>{t("含服务", "Has services")}</button>
+    <button class:on={filter === "startup"} onclick={() => (filter = "startup")}>{t("开机自启", "Runs at startup")}</button>
     {#if hasUpdates}
-      <button class:on={filter === "updates"} onclick={() => (filter = "updates")}>有更新<span class="badge num">{updCount}</span></button>
+      <button class:on={filter === "updates"} onclick={() => (filter = "updates")}>{t("有更新", "Updates")}<span class="badge num">{updCount}</span></button>
     {/if}
     <span class="meta">
       {#if store.loaded}
-        {rows.length} 项{#if rowsTotal > 0} · 共占用 {formatSize(rowsTotal)}{/if}{#if store.scanning}<span class="busy"> · 正在计算占用</span>{/if}{#if unknownUsage > 0}，其中 {unknownUsage} 项没有使用记录{/if}
+        {t(`${rows.length} 项`, `${rows.length} ${rows.length === 1 ? "item" : "items"}`)}{#if rowsTotal > 0}{t(" · 共占用 ", " · using ")}{formatSize(rowsTotal)}{/if}{#if store.scanning}<span class="busy">{t(" · 正在计算占用", " · measuring disk usage")}</span>{/if}{#if unknownUsage > 0}{t(`，其中 ${unknownUsage} 项没有使用记录`, `; ${unknownUsage} with no usage record`)}{/if}
       {/if}
     </span>
   </div>
@@ -301,22 +302,22 @@
     <div class="notice" class:bad={!upd.notice.ok} role="status">
       <div class="nt">
         <span>{upd.notice.text}</span>
-        {#if upd.notice.path}<button class="lnk" onclick={() => void revealInFolder(upd.notice!.path!).catch(() => {})}>打开文件夹</button>{/if}
+        {#if upd.notice.path}<button class="lnk" onclick={() => void revealInFolder(upd.notice!.path!).catch(() => {})}>{t("打开文件夹", "Open folder")}</button>{/if}
         <span class="sp"></span>
-        <button class="lnk" aria-label="关闭提示" onclick={() => (upd.notice = null)}>关闭</button>
+        <button class="lnk" aria-label={t("关闭提示", "Dismiss")} onclick={() => (upd.notice = null)}>{t("关闭", "Close")}</button>
       </div>
       {#if upd.notice.detail?.length}<pre class="tail">{upd.notice.detail.join("\n")}</pre>{/if}
     </div>
   {:else if upd.exporting}
-    <div class="notice" role="status"><div class="nt"><span class="busy">正在导出{upd.exporting === "winget" ? " winget 清单" : "表格"}…</span></div></div>
+    <div class="notice" role="status"><div class="nt"><span class="busy">{upd.exporting === "winget" ? t("正在导出 winget 清单…", "Exporting winget list…") : t("正在导出表格…", "Exporting spreadsheet…")}</span></div></div>
   {/if}
 
   {#if checked.length > 0}
-    <div class="selbar" role="region" aria-label="已勾选的程序">
-      <span>已选 <b class="num">{checked.length}</b> 个{checkedBytes > 0 ? ` · 共占用 ${formatSize(checkedBytes)}` : ""}</span>
+    <div class="selbar" role="region" aria-label={t("已勾选的程序", "Selected programs")}>
+      <span>{t("已选 ", "")}<b class="num">{checked.length}</b>{t(" 个", " selected")}{checkedBytes > 0 ? t(` · 共占用 ${formatSize(checkedBytes)}`, ` · using ${formatSize(checkedBytes)}`) : ""}</span>
       <span class="sp"></span>
-      <button class="btn ghost" onclick={() => (checked = [])}>取消选择</button>
-      <button class="btn p" disabled={busy} title={busy ? "已经有一个卸载在进行" : ""} onclick={uninstallChecked}>卸载所选</button>
+      <button class="btn ghost" onclick={() => (checked = [])}>{t("取消选择", "Clear selection")}</button>
+      <button class="btn p" disabled={busy} title={busy ? t("已经有一个卸载在进行", "Another uninstall is in progress") : ""} onclick={uninstallChecked}>{t("卸载所选", "Uninstall selected")}</button>
     </div>
   {/if}
 
@@ -324,14 +325,14 @@
     <div class="scroll" bind:this={scrollEl}>
       {#if store.error}
         <div class="empty">
-          <p>读取程序列表失败</p>
+          <p>{t("读取程序列表失败", "Couldn't read the program list")}</p>
           <p class="mono">{store.error}</p>
-          <button class="btn" onclick={() => refresh()}>重试</button>
+          <button class="btn" onclick={() => refresh()}>{t("重试", "Retry")}</button>
         </div>
       {:else if !store.loaded}
-        <div class="empty"><p class="faint">正在读取已安装的程序…</p></div>
+        <div class="empty"><p class="faint">{t("正在读取已安装的程序…", "Reading installed programs…")}</p></div>
       {:else if rows.length === 0 && otherUps.length === 0}
-        <div class="empty"><p class="faint">{query ? "没有匹配的程序" : filter === "updates" ? "这一页没有可更新的程序" : "这里没有程序"}</p></div>
+        <div class="empty"><p class="faint">{query ? t("没有匹配的程序", "No matching programs") : filter === "updates" ? t("这一页没有可更新的程序", "Nothing here has updates") : t("这里没有程序", "No programs here")}</p></div>
       {:else}
         <table>
           <thead>
@@ -339,15 +340,15 @@
               {#if canBatch}
                 <th class="c-chk">
                   <button class="cb" class:on={headState === "on"} class:mix={headState === "mix"} disabled={eligibleRows.length === 0}
-                    aria-label={headState === "on" ? "取消勾选当前列表" : "勾选当前列表里能卸载的程序"} title="勾选当前列表里能卸载的程序 (Ctrl A)" onclick={toggleAll}></button>
+                    aria-label={headState === "on" ? t("取消勾选当前列表", "Clear selection in this list") : t("勾选当前列表里能卸载的程序", "Select uninstallable programs in this list")} title={t("勾选当前列表里能卸载的程序 (Ctrl A)", "Select uninstallable programs in this list (Ctrl A)")} onclick={toggleAll}></button>
                 </th>
               {/if}
-              {@render th("name", "名称", "c-name")}
-              {@render th("publisher", "发布者", "c-pub")}
-              {@render th("version", "版本", "c-ver")}
-              {@render th("size", "实际占用", "c-size r")}
-              {@render th("lastUsed", "最近使用", "c-used")}
-              {@render th("installDate", "安装日期", "c-date")}
+              {@render th("name", t("名称", "Name"), "c-name")}
+              {@render th("publisher", t("发布者", "Publisher"), "c-pub")}
+              {@render th("version", t("版本", "Version"), "c-ver")}
+              {@render th("size", t("实际占用", "Disk usage"), "c-size r")}
+              {@render th("lastUsed", t("最近使用", "Last used"), "c-used")}
+              {@render th("installDate", t("安装日期", "Installed"), "c-date")}
             </tr>
           </thead>
           <tbody>
@@ -359,16 +360,16 @@
                 {#if canBatch}
                   <td class="c-chk">
                     <button class="cb" class:on={checkedSet.has(p.id)} disabled={!ok} title={ok ? "" : uncheckableWhy(p)}
-                      aria-label="勾选 {p.name}" onclick={(e) => toggleCheck(e, p, i)}></button>
+                      aria-label={t(`勾选 ${p.name}`, `Select ${p.name}`)} onclick={(e) => toggleCheck(e, p, i)}></button>
                   </td>
                 {/if}
                 <td class="c-name">
                   <div class="pi">
                     <AppIcon name={p.name} src={store.icons[p.id]} />
                     <span class="nm" title={p.name}>{p.name}</span>
-                    {#if p.arch === "x86"}<span class="tag">32 位</span>{/if}
-                    {#if upd.checked && upgradeFor(p.id)}<span class="tag up" title="可以更新到 {upgradeFor(p.id)?.available}">可更新</span>{/if}
-                    {#if store.suspects[p.id]?.flagged}<span class="tag watch" title="打开详情查看原因">值得留意</span>{/if}
+                    {#if p.arch === "x86"}<span class="tag">{t("32 位", "32-bit")}</span>{/if}
+                    {#if upd.checked && upgradeFor(p.id)}<span class="tag up" title={t(`可以更新到 ${upgradeFor(p.id)?.available}`, `Can update to ${upgradeFor(p.id)?.available}`)}>{t("可更新", "Update")}</span>{/if}
+                    {#if store.suspects[p.id]?.flagged}<span class="tag watch" title={t("打开详情查看原因", "Open details to see why")}>{t("值得留意", "Worth a look")}</span>{/if}
                   </div>
                 </td>
                 <td class="c-pub dim ell" title={p.publisher ?? ""}>{p.publisher ?? "—"}</td>
@@ -383,7 +384,7 @@
                   {/if}
                 </td>
                 <td class="c-used" class:dim={used != null && daysSince(used) < UNUSED_DAYS} class:faint={used == null || daysSince(used) >= UNUSED_DAYS}>
-                  {used != null ? formatAgo(used) : "无记录"}
+                  {used != null ? formatAgo(used) : t("无记录", "No record")}
                 </td>
                 <td class="c-date dim num">{p.installDate ?? "—"}</td>
               </tr>
@@ -393,8 +394,8 @@
       {/if}
       {#if otherUps.length > 0 && !store.error}
         <div class="others">
-          <h2>其他可更新<span class="cnt">{otherUps.length}</span></h2>
-          <p class="faint">winget 能更新，但名称或版本和上面的程序列表对不上（常见于运行库），所以单独列出。</p>
+          <h2>{t("其他可更新", "Other updates")}<span class="cnt">{otherUps.length}</span></h2>
+          <p class="faint">{t("winget 能更新，但名称或版本和上面的程序列表对不上（常见于运行库），所以单独列出。", "winget can update these, but their names or versions don't match the program list above (common with runtimes), so they're listed separately.")}</p>
           {#each otherUps as u (u.id)}
             {@const r = upd.results[u.id]}
             <div class="orow">
@@ -402,13 +403,13 @@
                 <div class="ell" title={u.name}>{u.name}</div>
                 <div class="faint mono ell">{u.id} · {u.version} → {u.available}</div>
                 {#if upd.running === u.id}
-                  <div class="busy ell">{upd.lines.at(-1) ?? "正在启动 winget…"}</div>
+                  <div class="busy ell">{upd.lines.at(-1) ?? t("正在启动 winget…", "Starting winget…")}</div>
                 {:else if r && !r.ok}
-                  <div class="bad ell" title={r.tail.join("\n")}>更新失败{r.code ? `（${r.code}）` : ""}：{r.tail.at(-1) ?? ""}</div>
+                  <div class="bad ell" title={r.tail.join("\n")}>{t(`更新失败${r.code ? `（${r.code}）` : ""}：`, `Update failed${r.code ? ` (${r.code})` : ""}: `)}{r.tail.at(-1) ?? ""}</div>
                 {/if}
               </div>
               <button class="btn" disabled={!!upd.running || upBusy} title={upTitle(u)} onclick={() => void upgrade(u)}>
-                {upd.running === u.id ? "正在更新…" : "更新"}
+                {upd.running === u.id ? t("正在更新…", "Updating…") : t("更新", "Update")}
               </button>
             </div>
           {/each}

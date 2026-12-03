@@ -6,6 +6,7 @@
 pub mod classify;
 pub mod mft;
 
+use crate::i18n::tr;
 use rayon::prelude::*;
 use serde::Serialize;
 use std::cmp::Reverse;
@@ -265,16 +266,16 @@ pub fn scan_drive(drive: &str, cancel: &AtomicBool, progress: &Progress) -> (Sca
     let root = PathBuf::from(format!("{drive}\\"));
     if crate::elevation::is_elevated() {
         match mft::scan(&root, cancel, progress) {
-            Ok(r) => return (r, "主文件表"),
+            Ok(r) => return (r, tr("主文件表", "MFT")),
             Err(e) => {
-                crate::applog::error(&format!("读 {drive} 的主文件表失败，改用逐个文件夹扫描：{e}"));
+                crate::applog::error(&tf!("读 {drive} 的主文件表失败，改用逐个文件夹扫描：{e}", "Reading the MFT of {drive} failed; scanning folder by folder instead: {e}"));
                 progress.files.store(0, Relaxed);
                 progress.bytes.store(0, Relaxed);
                 progress.dirs.store(0, Relaxed);
             }
         }
     }
-    (scan(&root, cancel, progress), "逐个文件夹")
+    (scan(&root, cancel, progress), tr("逐个文件夹", "folder by folder"))
 }
 
 impl ScanResult {

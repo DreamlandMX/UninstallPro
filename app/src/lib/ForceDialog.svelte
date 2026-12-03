@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   // 强制卸载：列表外的程序。选 exe / 快捷方式、文件夹或正在运行的程序 → 认出它 → 走「强制删除」流程
   import { onMount, tick } from "svelte";
   import {
@@ -14,11 +15,11 @@
   let { onclose }: { onclose: () => void } = $props();
 
   type Src = "file" | "folder" | "process";
-  const TABS: { id: Src; label: string }[] = [
-    { id: "file", label: "程序文件或快捷方式" },
-    { id: "folder", label: "安装文件夹" },
-    { id: "process", label: "正在运行的程序" },
-  ];
+  const TABS = $derived<{ id: Src; label: string }[]>([
+    { id: "file", label: t("程序文件或快捷方式", "Program file or shortcut") },
+    { id: "folder", label: t("安装文件夹", "Install folder") },
+    { id: "process", label: t("正在运行的程序", "Running program") },
+  ]);
 
   let src = $state<Src>("file");
   let path = $state("");
@@ -81,8 +82,8 @@
     error = null;
     resolving = true;
     try {
-      const t = await resolveForced(i);
-      if (my === seq) target = t;
+      const r = await resolveForced(i);
+      if (my === seq) target = r;
     } catch (e) {
       if (my === seq) error = String(e);
     } finally {
@@ -143,12 +144,12 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dialog" bind:this={dlg} role="dialog" aria-modal="true" aria-labelledby="fd-t">
-    <h2 id="fd-t">强制卸载</h2>
-    <p class="intro">适合不在程序列表里的软件：卸载项被删掉了、绿色软件、装坏了的。选它的程序文件、安装文件夹，或者正在运行的它；扫描出来的东西由你确认后才清理。</p>
+    <h2 id="fd-t">{t("强制卸载", "Force uninstall")}</h2>
+    <p class="intro">{t("适合不在程序列表里的软件：卸载项被删掉了、绿色软件、装坏了的。选它的程序文件、安装文件夹，或者正在运行的它；扫描出来的东西由你确认后才清理。", "For software that isn't in the program list: its uninstall entry was deleted, it's portable, or its install is broken. Pick its program file, its install folder, or the running program. Nothing is cleaned until you confirm what the scan finds.")}</p>
 
-    <div class="seg" role="tablist" aria-label="从哪里找">
-      {#each TABS as t, i}
-        <button role="tab" aria-selected={src === t.id} class:on={src === t.id} data-first={i === 0 ? "" : undefined} onclick={() => setSrc(t.id)}>{t.label}</button>
+    <div class="seg" role="tablist" aria-label={t("从哪里找", "Where to look")}>
+      {#each TABS as tb, i}
+        <button role="tab" aria-selected={src === tb.id} class:on={src === tb.id} data-first={i === 0 ? "" : undefined} onclick={() => setSrc(tb.id)}>{tb.label}</button>
       {/each}
     </div>
 
@@ -157,24 +158,24 @@
         <input
           class="path"
           bind:value={path}
-          placeholder={src === "folder" ? "例如 D:\\Apps\\SomeTool" : "例如 D:\\Apps\\SomeTool\\tool.exe 或桌面上的快捷方式"}
+          placeholder={src === "folder" ? t("例如 D:\\Apps\\SomeTool", "e.g. D:\\Apps\\SomeTool") : t("例如 D:\\Apps\\SomeTool\\tool.exe 或桌面上的快捷方式", "e.g. D:\\Apps\\SomeTool\\tool.exe or a desktop shortcut")}
           spellcheck="false"
-          aria-label={src === "folder" ? "安装文件夹的路径" : "程序文件或快捷方式的路径"}
+          aria-label={src === "folder" ? t("安装文件夹的路径", "Install folder path") : t("程序文件或快捷方式的路径", "Program file or shortcut path")}
           onkeydown={(e) => e.key === "Enter" && submitPath()}
           onblur={submitPath}
         />
-        <button class="btn" disabled={picking} onclick={browse}>浏览…</button>
+        <button class="btn" disabled={picking} onclick={browse}>{t("浏览…", "Browse…")}</button>
       </div>
     {:else}
       <div class="plist">
-        <input class="path" bind:value={filter} placeholder="按名称或路径筛选" spellcheck="false" aria-label="筛选正在运行的程序" />
-        <div class="rows" role="listbox" aria-label="正在运行的程序">
+        <input class="path" bind:value={filter} placeholder={t("按名称或路径筛选", "Filter by name or path")} spellcheck="false" aria-label={t("筛选正在运行的程序", "Filter running programs")} />
+        <div class="rows" role="listbox" aria-label={t("正在运行的程序", "Running programs")}>
           {#if procs === null}
-            <p class="hint">正在读取正在运行的程序…</p>
+            <p class="hint">{t("正在读取正在运行的程序…", "Reading running programs…")}</p>
           {:else if procErr}
             <p class="hint err">{procErr}</p>
           {:else if shown.length === 0}
-            <p class="hint">{filter ? "没有匹配的程序" : "没有可以选的程序（系统进程不列出）"}</p>
+            <p class="hint">{filter ? t("没有匹配的程序", "No matching programs") : t("没有可以选的程序（系统进程不列出）", "No programs to pick (system processes aren't listed)")}</p>
           {:else}
             {#each shown as p (p.path)}
               <button role="option" aria-selected={chosenPid != null && p.pids.includes(chosenPid)} class="prow" class:on={chosenPid != null && p.pids.includes(chosenPid)} onclick={() => choose(p)} title={p.path}>
@@ -185,18 +186,18 @@
             {/each}
           {/if}
         </div>
-        <button class="link" onclick={loadProcs} disabled={procs === null}>刷新列表</button>
+        <button class="link" onclick={loadProcs} disabled={procs === null}>{t("刷新列表", "Refresh list")}</button>
       </div>
     {/if}
 
     <div class="result" aria-live="polite">
       {#if resolving}
-        <p class="hint">正在识别…</p>
+        <p class="hint">{t("正在识别…", "Identifying…")}</p>
       {:else if error}
         <p class="err">{error}</p>
       {:else if target?.matched}
         <div class="card">
-          <p><b>这是「{target.matched.name}」的文件。</b>它在程序列表里，用它自己的卸载更干净。</p>
+          <p><b>{t(`这是「${target.matched.name}」的文件。`, `This file belongs to "${target.matched.name}".`)}</b>{t("它在程序列表里，用它自己的卸载更干净。", " It's in the program list, so its own uninstaller is cleaner.")}</p>
         </div>
       {:else if target}
         <div class="card">
@@ -204,22 +205,22 @@
             <span class="nm">{target.name}</span>
             {#if target.publisher || target.version}<span class="dim">{[target.publisher, target.version].filter(Boolean).join(" · ")}</span>{/if}
           </div>
-          <div class="kv"><span class="k">要清理的文件夹</span><span class="mono v" title={target.dir}>{target.dir}</span></div>
-          <p class="dim small">还会按名称和发布者查找它在 AppData、注册表、开始菜单里留下的东西。{target.running.length > 0 ? `它有 ${target.running.length} 个程序正在运行，下一步会请你确认后结束。` : ""}</p>
+          <div class="kv"><span class="k">{t("要清理的文件夹", "Folder to clean")}</span><span class="mono v" title={target.dir}>{target.dir}</span></div>
+          <p class="dim small">{t("还会按名称和发布者查找它在 AppData、注册表、开始菜单里留下的东西。", "It also looks for what it left in AppData, the registry and the Start menu, by name and publisher.")}{target.running.length > 0 ? t(`它有 ${target.running.length} 个程序正在运行，下一步会请你确认后结束。`, ` ${target.running.length} of its programs are running; next you'll be asked to confirm closing them.`) : ""}</p>
         </div>
       {/if}
     </div>
 
     <div class="acts">
-      {#if busyOther}<span class="dim small">已经有一个卸载在进行</span>{/if}
+      {#if busyOther}<span class="dim small">{t("已经有一个卸载在进行", "Another uninstall is in progress")}</span>{/if}
       <span class="sp"></span>
-      <button class="btn" onclick={onclose}>取消</button>
+      <button class="btn" onclick={onclose}>{t("取消", "Cancel")}</button>
       {#if target?.matched}
         <button class="btn p" disabled={!matchedProgram || busyOther} onclick={useNormal}>
-          {matchedProgram ? `${mainAction(matchedProgram, false).label} ${target.matched.name}` : "在列表里找不到它，请刷新"}
+          {matchedProgram ? `${mainAction(matchedProgram, false).label} ${target.matched.name}` : t("在列表里找不到它，请刷新", "Not found in the list; refresh it")}
         </button>
       {:else}
-        <button class="btn p" disabled={!target || resolving || busyOther} onclick={next}>下一步</button>
+        <button class="btn p" disabled={!target || resolving || busyOther} onclick={next}>{t("下一步", "Next")}</button>
       {/if}
     </div>
   </div>

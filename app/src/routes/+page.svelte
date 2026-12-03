@@ -19,16 +19,20 @@
   import { refresh } from "$lib/inventory.svelte";
   import AgreeDialog from "$lib/AgreeDialog.svelte";
   import { upd, startup } from "$lib/updates.svelte";
-  import { ALL_NAV } from "$lib/nav";
+  import { ALL_NAV, navLabel } from "$lib/nav";
   import { theme, setTheme } from "$lib/theme.svelte";
+  import { syncLang } from "$lib/i18n.svelte";
 
   const item = $derived(ALL_NAV.find((n) => n.id === ui.view)!);
 
   onMount(() => {
     // 让原生标题栏与保存的主题一致
     setTheme(theme.choice);
-    void refresh();
-    void startup();
+    // 先把界面语言告诉后端，后端生成的说明文字才会是同一种语言
+    void syncLang().then(() => {
+      void refresh();
+      void startup();
+    });
   });
 
   const CATEGORY = { programs: "program", store: "store", system: "system" } as const;
@@ -39,7 +43,7 @@
   {#if ui.view === "settings"}
     <Settings />
   {:else if ui.view === "programs" || ui.view === "store" || ui.view === "system"}
-    {#key ui.view}<Programs category={CATEGORY[ui.view]} title={item.label} />{/key}
+    {#key ui.view}<Programs category={CATEGORY[ui.view]} title={navLabel(item.id)} />{/key}
   {:else if ui.view === "junk"}
     <Junk />
   {:else if ui.view === "leftovers"}

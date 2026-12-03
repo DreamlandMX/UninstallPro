@@ -1,5 +1,6 @@
 //! 界面可以调用的所有命令都集中在这里。
 
+use crate::i18n::tr;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -26,10 +27,18 @@ pub fn log_frontend(level: String, message: String) {
     }
 }
 
+/// 前端告诉后端当前界面语言（zh / en），后端生成的说明文字跟着变
+#[tauri::command]
+pub fn set_language(lang: String) {
+    if let Some(en) = crate::i18n::parse(&lang) {
+        crate::i18n::set_en(en);
+    }
+}
+
 /// 今天的日志文件路径，「打开日志文件夹」用它在资源管理器里选中
 #[tauri::command]
 pub fn log_file() -> Result<String, String> {
-    crate::applog::today_file().map(|p| p.to_string_lossy().to_string()).ok_or_else(|| "找不到日志文件夹".to_string())
+    crate::applog::today_file().map(|p| p.to_string_lossy().to_string()).ok_or_else(|| tr("找不到日志文件夹", "Log folder not found").to_string())
 }
 
 use crate::inventory::{self, Program};
@@ -220,7 +229,7 @@ pub async fn get_details(app: tauri::AppHandle, state: tauri::State<'_, State>, 
     let programs = snapshot(&state);
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
-        let p = programs.iter().find(|p| p.id == id).ok_or("找不到这个程序，请刷新列表")?;
+        let p = programs.iter().find(|p| p.id == id).ok_or(tr("找不到这个程序，请刷新列表", "Program not found; refresh the list"))?;
         let s2 = app.state::<Stage2>();
         let idx = index(&s2);
         let items = idx.0.for_program(p);
@@ -271,7 +280,7 @@ pub struct BeginInfo {
 
 fn with_session<T>(s3: &Stage3, f: impl FnOnce(&mut Session) -> Result<T, String>) -> Result<T, String> {
     let mut g = s3.session.lock().unwrap();
-    let s = g.as_mut().ok_or("没有进行中的卸载")?;
+    let s = g.as_mut().ok_or(tr("没有进行中的卸载", "No uninstall in progress"))?;
     f(s)
 }
 
@@ -283,17 +292,17 @@ pub async fn begin_uninstall(app: tauri::AppHandle, state: tauri::State<'_, Stat
         use tauri::Manager;
         let s3 = app.state::<Stage3>();
         if crate::xlock::cli_busy() {
-            return Err(crate::xlock::CLI_BUSY_MSG.to_string());
+            return Err(crate::xlock::cli_busy_msg());
         }
         if s3.session.lock().unwrap().is_some() || s3.batch.lock().unwrap().is_some() {
-            return Err("已经有一个卸载在进行，请先完成或关闭它".to_string());
+            return Err(tr("已经有一个卸载在进行，请先完成或关闭它", "Another uninstall is in progress; finish or close it first").to_string());
         }
         if tracing(&app) {
-            return Err(TRACE_BUSY.to_string());
+            return Err(trace_busy());
         }
-        let p = programs.iter().find(|p| p.id == id).ok_or("找不到这个程序，请刷新列表")?.clone();
+        let p = programs.iter().find(|p| p.id == id).ok_or(tr("找不到这个程序，请刷新列表", "Program not found; refresh the list"))?.clone();
         if p.is_self {
-            return Err("这是正在运行的 UninstallPro 自己，请关闭它后在「设置 → 应用」里卸载".into());
+            return Err(tr("这是正在运行的 UninstallPro 自己，请关闭它后在「设置 → 应用」里卸载", "This is the running UninstallPro itself; close it and uninstall it from Settings → Apps").into());
         }
         let launch = if force { None } else { Some(crate::uninstall::command::prepare(&p)?) };
         let s2 = app.state::<Stage2>();
@@ -302,14 +311,14 @@ pub async fn begin_uninstall(app: tauri::AppHandle, state: tauri::State<'_, Stat
         let info = BeginInfo { name: p.name.clone(), command_line: launch.as_ref().map(|l| l.command_line()), force };
         let mut g = s3.session.lock().unwrap();
         if g.is_some() {
-            return Err("已经有一个卸载在进行".into());
+            return Err(tr("已经有一个卸载在进行", "Another uninstall is in progress").into());
         }
         *g = Some(Session { program: p, snapshot, launch, restore_point: None, leftovers: Vec::new(), other_dirs: Vec::new(), cleaned: Default::default() });
         Ok(info)
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("开始卸载", &r, |b: &BeginInfo| format!("{}，强制删除 {}，命令 {}", b.name, b.force, b.command_line.as_deref().unwrap_or("无")));
+    crate::applog::result(tr("开始卸载", "Start uninstall"), &r, |b: &BeginInfo| tf!("{}，强制删除 {}，命令 {}", "{}, forced {}, command {}", b.name, b.force, b.command_line.as_deref().unwrap_or(tr("无", "none"))));
     r
 }
 
@@ -319,10 +328,10 @@ pub async fn create_restore_point(app: tauri::AppHandle) -> Result<restore::RpRe
         use tauri::Manager;
         let s3 = app.state::<Stage3>();
         let name = with_session(&s3, |s| Ok(s.program.name.clone()))?;
-        let r = restore::create(&format!("UninstallPro：卸载 {name}"));
+        let r = restore::create(&tf!("UninstallPro：卸载 {name}", "UninstallPro: uninstall {name}"));
         if matches!(r, restore::RpResult::Created { .. }) {
             with_session(&s3, |s| {
-                s.restore_point = Some(format!("卸载 {name} 之前"));
+                s.restore_point = Some(tf!("卸载 {name} 之前", "Before uninstalling {name}"));
                 Ok(())
             })?;
         }
@@ -349,10 +358,10 @@ pub async fn run_uninstaller(app: tauri::AppHandle) -> Result<RunResult, String>
     let r = tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         let s3 = app.state::<Stage3>();
-        let launch = with_session(&s3, |s| s.launch.clone().ok_or("这次是强制删除，不运行卸载程序".into()))?;
+        let launch = with_session(&s3, |s| s.launch.clone().ok_or(tr("这次是强制删除，不运行卸载程序", "This is a forced removal; the uninstaller isn't run").into()))?;
         let reg_key = with_session(&s3, |s| Ok(s.program.reg_key.clone()))?;
         if s3.running.swap(true, Ordering::SeqCst) {
-            return Err("卸载程序已经在运行".into());
+            return Err(tr("卸载程序已经在运行", "The uninstaller is already running").into());
         }
         // 商店应用：移除应用包，失败时把系统的错误原样交给界面，不扫描残留
         if let Some(full) = &launch.appx {
@@ -377,7 +386,7 @@ pub async fn run_uninstaller(app: tauri::AppHandle) -> Result<RunResult, String>
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("卸载程序结束", &r, |x: &RunResult| format!("{}，返回 {:?}", x.outcome, x.exit_code));
+    crate::applog::result(tr("卸载程序结束", "Uninstaller finished"), &r, |x: &RunResult| tf!("{}，返回 {:?}", "{}, returned {:?}", x.outcome, x.exit_code));
     r
 }
 
@@ -462,7 +471,7 @@ pub async fn clean_leftovers(app: tauri::AppHandle, ids: Vec<usize>, mode: Optio
             Ok((items, s.other_dirs.clone(), j))
         })?;
         if items.is_empty() {
-            return Err("没有选中可以清理的项".into());
+            return Err(tr("没有选中可以清理的项", "Nothing cleanable is selected").into());
         }
         let r = cleanup::clean(&items, &mut j, &others, mode.unwrap_or_default());
         trace_used(&j);
@@ -488,7 +497,7 @@ pub async fn clean_leftovers(app: tauri::AppHandle, ids: Vec<usize>, mode: Optio
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journal("清理残留", &r);
+    crate::applog::journal(tr("清理残留", "Clean leftovers"), &r);
     r
 }
 
@@ -496,7 +505,7 @@ pub async fn clean_leftovers(app: tauri::AppHandle, ids: Vec<usize>, mode: Optio
 #[tauri::command]
 pub fn end_uninstall(s3: tauri::State<'_, Stage3>) -> Result<(), String> {
     if s3.running.load(Ordering::SeqCst) {
-        return Err("卸载程序还在运行".into());
+        return Err(tr("卸载程序还在运行", "The uninstaller is still running").into());
     }
     if let Some(s) = s3.session.lock().unwrap().take() {
         let rec = crate::registry::remaining::record_of(
@@ -508,7 +517,7 @@ pub fn end_uninstall(s3: tauri::State<'_, Stage3>) -> Result<(), String> {
         );
         if let Some(rec) = rec {
             if let Err(e) = crate::registry::remaining::add(rec) {
-                eprintln!("记录未清理的注册表残留失败: {e}");
+                eprintln!("{}", tf!("记录未清理的注册表残留失败: {e}", "Recording uncleaned registry leftovers failed: {e}"));
             }
         }
     }
@@ -588,7 +597,7 @@ fn batch_infos(b: &Batch) -> Vec<BatchItemInfo> {
 
 fn with_batch<T>(s3: &Stage3, f: impl FnOnce(&mut Batch) -> Result<T, String>) -> Result<T, String> {
     let mut g = s3.batch.lock().unwrap();
-    let b = g.as_mut().ok_or("没有进行中的批量卸载")?;
+    let b = g.as_mut().ok_or(tr("没有进行中的批量卸载", "No batch uninstall in progress"))?;
     f(b)
 }
 
@@ -600,16 +609,16 @@ pub async fn begin_batch(app: tauri::AppHandle, state: tauri::State<'_, State>, 
         use tauri::Manager;
         let s3 = app.state::<Stage3>();
         if crate::xlock::cli_busy() {
-            return Err(crate::xlock::CLI_BUSY_MSG.to_string());
+            return Err(crate::xlock::cli_busy_msg());
         }
         if ids.is_empty() {
-            return Err("没有选择程序".into());
+            return Err(tr("没有选择程序", "No programs selected").into());
         }
         if s3.session.lock().unwrap().is_some() || s3.batch.lock().unwrap().is_some() {
-            return Err("已经有一个卸载在进行，请先完成或关闭它".into());
+            return Err(tr("已经有一个卸载在进行，请先完成或关闭它", "Another uninstall is in progress; finish or close it first").into());
         }
         if tracing(&app) {
-            return Err(TRACE_BUSY.into());
+            return Err(trace_busy());
         }
         let s2 = app.state::<Stage2>();
         let idx = index(&s2);
@@ -634,7 +643,7 @@ pub async fn begin_batch(app: tauri::AppHandle, state: tauri::State<'_, State>, 
             });
         }
         if items.is_empty() {
-            return Err("找不到所选的程序，请刷新列表".into());
+            return Err(tr("找不到所选的程序，请刷新列表", "Selected programs not found; refresh the list").into());
         }
         let b = Batch {
             id: cleanup::journal::now_ms().to_string(),
@@ -646,14 +655,14 @@ pub async fn begin_batch(app: tauri::AppHandle, state: tauri::State<'_, State>, 
         let infos = batch_infos(&b);
         let mut g = s3.batch.lock().unwrap();
         if g.is_some() || s3.session.lock().unwrap().is_some() {
-            return Err("已经有一个卸载在进行".into());
+            return Err(tr("已经有一个卸载在进行", "Another uninstall is in progress").into());
         }
         *g = Some(b);
         Ok(infos)
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("开始批量卸载", &r, |v: &Vec<BatchItemInfo>| v.iter().map(|b| b.name.as_str()).collect::<Vec<_>>().join("、"));
+    crate::applog::result(tr("开始批量卸载", "Start batch uninstall"), &r, |v: &Vec<BatchItemInfo>| v.iter().map(|b| b.name.as_str()).collect::<Vec<_>>().join(tr("、", ", ")));
     r
 }
 
@@ -664,10 +673,10 @@ pub async fn batch_restore_point(app: tauri::AppHandle) -> Result<restore::RpRes
         use tauri::Manager;
         let s3 = app.state::<Stage3>();
         let n = with_batch(&s3, |b| Ok(b.items.iter().filter(|i| i.state == ItemState::Waiting).count()))?;
-        let r = restore::create(&format!("UninstallPro：批量卸载 {n} 个程序"));
+        let r = restore::create(&tf!("UninstallPro：批量卸载 {n} 个程序", "UninstallPro: batch uninstall of {n} programs"));
         if matches!(r, restore::RpResult::Created { .. }) {
             with_batch(&s3, |b| {
-                b.restore_point = Some(format!("批量卸载 {n} 个程序之前"));
+                b.restore_point = Some(tf!("批量卸载 {n} 个程序之前", "Before batch uninstall of {n} programs"));
                 Ok(())
             })?;
         }
@@ -686,7 +695,7 @@ pub async fn run_batch(app: tauri::AppHandle, quiet: bool) -> Result<Vec<BatchIt
         let s3 = app.state::<Stage3>();
         with_batch(&s3, |_| Ok(()))?;
         if s3.running.swap(true, Ordering::SeqCst) {
-            return Err("卸载程序已经在运行".into());
+            return Err(tr("卸载程序已经在运行", "The uninstaller is already running").into());
         }
         s3.abort.store(false, Ordering::SeqCst);
         let emit = |s3: &Stage3| {
@@ -729,7 +738,7 @@ pub async fn run_batch(app: tauri::AppHandle, quiet: bool) -> Result<Vec<BatchIt
                 match wait_uninstaller(&s3, &launch, || {
                     let _ = app.emit("batch-long", i);
                 }) {
-                    Ok(Waited::Stopped) => (ItemState::Skipped, None, Some("已停止等待，它的卸载程序可能还在运行".to_string())),
+                    Ok(Waited::Stopped) => (ItemState::Skipped, None, Some(tr("已停止等待，它的卸载程序可能还在运行", "Stopped waiting; its uninstaller may still be running").to_string())),
                     Ok(Waited::Exited(code)) => {
                         let still = reg_key.as_deref().is_some_and(cleanup::reg::key_exists);
                         (if still { ItemState::StillRegistered } else { ItemState::Finished }, code, None)
@@ -751,7 +760,7 @@ pub async fn run_batch(app: tauri::AppHandle, quiet: bool) -> Result<Vec<BatchIt
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("批量卸载结束", &r, |v: &Vec<BatchItemInfo>| v.iter().map(|b| format!("{} {:?} 返回 {:?} 静默 {}{}", b.name, b.state, b.exit_code, b.ran_quiet, b.error.as_deref().map(|e| format!(" 错误 {e}")).unwrap_or_default())).collect::<Vec<_>>().join("；"));
+    crate::applog::result(tr("批量卸载结束", "Batch uninstall finished"), &r, |v: &Vec<BatchItemInfo>| v.iter().map(|b| tf!("{} {:?} 返回 {:?} 静默 {}{}", "{} {:?} returned {:?} quiet {}{}", b.name, b.state, b.exit_code, b.ran_quiet, b.error.as_deref().map(|e| tf!(" 错误 {e}", " error {e}")).unwrap_or_default())).collect::<Vec<_>>().join(tr("；", "; ")));
     r
 }
 
@@ -830,7 +839,7 @@ pub async fn clean_batch(app: tauri::AppHandle, ids: Vec<usize>, mode: Option<cl
                 .collect())
         })?;
         if work.is_empty() {
-            return Err("没有选中可以清理的项".into());
+            return Err(tr("没有选中可以清理的项", "Nothing cleanable is selected").into());
         }
         let mut journals = Vec::new();
         let mut errors = Vec::new();
@@ -864,7 +873,7 @@ pub async fn clean_batch(app: tauri::AppHandle, ids: Vec<usize>, mode: Option<cl
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journals("批量清理残留", &r);
+    crate::applog::journals(tr("批量清理残留", "Batch clean leftovers"), &r);
     r
 }
 
@@ -872,7 +881,7 @@ pub async fn clean_batch(app: tauri::AppHandle, ids: Vec<usize>, mode: Option<cl
 #[tauri::command]
 pub fn end_batch(s3: tauri::State<'_, Stage3>) -> Result<(), String> {
     if s3.running.load(Ordering::SeqCst) {
-        return Err("卸载程序还在运行".into());
+        return Err(tr("卸载程序还在运行", "The uninstaller is still running").into());
     }
     if let Some(b) = s3.batch.lock().unwrap().take() {
         let at = cleanup::journal::now_ms();
@@ -880,7 +889,7 @@ pub fn end_batch(s3: tauri::State<'_, Stage3>) -> Result<(), String> {
             let p = &b.items[*i].program;
             if let Some(rec) = crate::registry::remaining::record_of(&p.name, p.publisher.as_deref(), at, ls, &b.cleaned) {
                 if let Err(e) = crate::registry::remaining::add(rec) {
-                    eprintln!("记录未清理的注册表残留失败: {e}");
+                    eprintln!("{}", tf!("记录未清理的注册表残留失败: {e}", "Recording uncleaned registry leftovers failed: {e}"));
                 }
             }
         }
@@ -902,7 +911,7 @@ pub async fn undo_history(id: String) -> Result<Journal, String> {
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journal("从历史还原", &r);
+    crate::applog::journal(tr("从历史还原", "Restore from history"), &r);
     r
 }
 
@@ -918,7 +927,7 @@ pub async fn reboot_delete(state: tauri::State<'_, State>, id: String, targets: 
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journal("登记重启后删除", &r);
+    crate::applog::journal(tr("登记重启后删除", "Schedule delete after restart"), &r);
     r
 }
 
@@ -957,7 +966,7 @@ pub async fn clean_registry(app: tauri::AppHandle, ids: Vec<usize>) -> Result<Jo
         let s4 = app.state::<Stage4>();
         let chosen = picked(&s4, &ids);
         if chosen.is_empty() {
-            return Err("没有选中可以清理的项".into());
+            return Err(tr("没有选中可以清理的项", "Nothing cleanable is selected").into());
         }
         let j = registry::clean_findings(chosen)?;
         s4.findings.lock().unwrap().clear();
@@ -965,7 +974,7 @@ pub async fn clean_registry(app: tauri::AppHandle, ids: Vec<usize>) -> Result<Jo
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journal("注册表清理", &r);
+    crate::applog::journal(tr("注册表清理", "Registry cleanup"), &r);
     r
 }
 
@@ -1002,10 +1011,10 @@ pub async fn export_registry(app: tauri::AppHandle, ids: Vec<usize>) -> Result<E
         use tauri::Manager;
         let chosen = picked(&app.state::<Stage4>(), &ids);
         if chosen.is_empty() {
-            return Err("没有选中的项".into());
+            return Err(tr("没有选中的项", "Nothing selected").into());
         }
         let items: Vec<(String, Option<String>)> = chosen.into_iter().map(|f| (f.item.target, f.item.value)).collect();
-        let file = documents_dir().join("UninstallPro").join(format!("注册表备份-{}.reg", local_stamp()));
+        let file = documents_dir().join("UninstallPro").join(tf!("注册表备份-{}.reg", "registry-backup-{}.reg", local_stamp()));
         let count = cleanup::reg::export_many(&items, &file)?;
         let _ = tauri_plugin_opener::reveal_item_in_dir(&file);
         Ok(Exported { path: file.to_string_lossy().into_owned(), count })
@@ -1075,7 +1084,7 @@ pub async fn clean_space(app: tauri::AppHandle, ids: Vec<usize>, mode: cleanup::
         let chosen: Vec<SpaceItem> =
             s5.items.lock().unwrap().iter().filter(|x| ids.contains(&x.item.id) && x.item.blocked.is_none()).cloned().collect();
         if chosen.is_empty() {
-            return Err("没有选中可以清理的项".into());
+            return Err(tr("没有选中可以清理的项", "Nothing cleanable is selected").into());
         }
         let programs = inventory::list_all();
         let j = space::clean(chosen, &programs, mode)?;
@@ -1084,7 +1093,7 @@ pub async fn clean_space(app: tauri::AppHandle, ids: Vec<usize>, mode: cleanup::
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journal("空间页清理", &r);
+    crate::applog::journal(tr("空间页清理", "Space page cleanup"), &r);
     r
 }
 
@@ -1116,14 +1125,14 @@ pub async fn list_autoruns(app: tauri::AppHandle) -> Result<Vec<Autorun>, String
 pub async fn set_autorun_enabled(app: tauri::AppHandle, id: String, enabled: bool) -> Result<Autorun, String> {
     let r = tauri::async_runtime::spawn_blocking(move || {
         let programs = programs_now(&app);
-        let find = |list: Vec<Autorun>| list.into_iter().find(|a| a.id == id).ok_or_else(|| "找不到这一项，请刷新".to_string());
+        let find = |list: Vec<Autorun>| list.into_iter().find(|a| a.id == id).ok_or_else(|| tr("找不到这一项，请刷新", "Item not found; refresh").to_string());
         let a = find(autoruns::list(&programs, &Index::build()))?;
         autoruns::toggle::set_enabled(&a, enabled)?;
         find(autoruns::list(&programs, &Index::build()))
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("切换启动项", &r, |a: &Autorun| format!("{}（{}）启用 {}", a.name, a.id, enabled));
+    crate::applog::result(tr("切换启动项", "Toggle startup item"), &r, |a: &Autorun| tf!("{}（{}）启用 {}", "{} ({}) enabled {}", a.name, a.id, enabled));
     r
 }
 
@@ -1149,7 +1158,7 @@ pub async fn clean_orphan_links(app: tauri::AppHandle, ids: Vec<usize>, mode: cl
         let chosen: Vec<Leftover> =
             s6.orphans.lock().unwrap().iter().filter(|x| ids.contains(&x.id) && x.blocked.is_none()).cloned().collect();
         if chosen.is_empty() {
-            return Err("没有选中可以清理的项".into());
+            return Err(tr("没有选中可以清理的项", "Nothing cleanable is selected").into());
         }
         let j = crate::leftovers::orphan_links::clean(chosen, &programs_now(&app), mode)?;
         s6.orphans.lock().unwrap().clear();
@@ -1159,7 +1168,7 @@ pub async fn clean_orphan_links(app: tauri::AppHandle, ids: Vec<usize>, mode: cl
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journal("孤儿项清理", &r);
+    crate::applog::journal(tr("孤儿项清理", "Orphan cleanup"), &r);
     r
 }
 
@@ -1194,13 +1203,13 @@ pub async fn clean_junk(app: tauri::AppHandle, ids: Vec<usize>, mode: cleanup::D
     let r = tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         let st = app.state::<StageJunk>();
-        let scan = st.scan.lock().unwrap().take().ok_or_else(|| "请先扫描".to_string())?;
+        let scan = st.scan.lock().unwrap().take().ok_or_else(|| tr("请先扫描", "Scan first").to_string())?;
         let programs = inventory::list_all();
         junk::clean(&scan, &ids, &programs, mode)
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::journal("垃圾清理", &r);
+    crate::applog::journal(tr("垃圾清理", "Junk cleanup"), &r);
     r
 }
 

@@ -9,6 +9,7 @@
 //! 通过注册表往浏览器里登记了扩展（正常软件也会这样做，比如密码管理器）。
 //! 实测过：签名两条单独拿来打标签误报太多（Steam 游戏、显卡驱动、中英文名不同的公司）。
 
+use crate::i18n::tr;
 use super::model::{Category, IconSource, Program};
 use super::signature::Sig;
 use crate::browser_ext::policy::Injected;
@@ -75,48 +76,48 @@ enum On {
 }
 
 /// 内置名单：(匹配字段, 小写子串, 为什么在名单里)。≤ 100 条，随版本更新。
-const KNOWN: &[(On, &str, &str)] = &[
-    (On::Either, "2345", "2345 系列软件的安装包默认勾选捆绑其他软件，并有修改浏览器主页的记录"),
-    (On::Publisher, "二三四五", "2345 系列软件的安装包默认勾选捆绑其他软件，并有修改浏览器主页的记录"),
-    (On::Either, "鲁大师", "安装和运行过程中推广安装其他软件、弹出广告"),
-    (On::Publisher, "奇鲁科技", "鲁大师的出版商；安装和运行过程中推广安装其他软件"),
-    (On::Name, "驱动人生", "安装驱动时默认捆绑推广其他软件"),
-    (On::Publisher, "驱动人生", "安装驱动时默认捆绑推广其他软件"),
-    (On::Name, "驱动精灵", "安装驱动时默认捆绑推广其他软件"),
-    (On::Name, "小鸟壁纸", "常随其他软件捆绑安装，并在桌面弹出推广内容"),
-    (On::Name, "高速下载器", "「高速下载器」类安装器常把用户要下载的软件和其他推广软件打包在一起"),
-    (On::Name, "快压", "安装包捆绑推广软件，有弹窗广告的记录"),
-    (On::Publisher, "重庆重橙", "国内特供版 Flash 的出版商，「Flash 助手」会弹出推广窗口"),
-    (On::Name, "flash助手", "国内特供版 Flash 附带的组件，会弹出推广窗口"),
-    (On::Name, "flash helper", "国内特供版 Flash 附带的组件，会弹出推广窗口"),
-    (On::Name, "金山毒霸", "运行中频繁弹出推广和广告窗口，并推广安装其他软件"),
-    (On::Name, "桌面助手", "常随其他软件捆绑安装的桌面推广组件"),
-    (On::Name, "hao123", "常随其他软件捆绑安装，用于修改浏览器主页"),
-    (On::Either, "conduit", "广告工具栏和搜索劫持（Conduit / Search Protect）"),
-    (On::Name, "search protect", "阻止用户改回浏览器主页和搜索引擎"),
-    (On::Either, "babylon", "Babylon 工具栏会修改浏览器主页和搜索引擎"),
-    (On::Either, "opencandy", "广告捆绑安装器"),
-    (On::Either, "installcore", "广告捆绑安装器"),
-    (On::Name, "ask toolbar", "广告工具栏，修改浏览器搜索引擎"),
-    (On::Publisher, "ask.com", "广告工具栏，修改浏览器搜索引擎"),
-    (On::Publisher, "mindspark", "MyWebSearch 等广告工具栏的出版商"),
-    (On::Name, "mywebsearch", "广告工具栏，修改浏览器搜索引擎"),
-    (On::Either, "wajam", "在网页搜索结果里插入广告"),
-    (On::Either, "crossrider", "广告插件平台"),
-    (On::Either, "superfish", "在网页里插入广告，并安装了不安全的根证书"),
-    (On::Either, "sweetim", "广告工具栏，修改浏览器主页"),
-    (On::Name, "delta toolbar", "广告工具栏，修改浏览器主页"),
-    (On::Name, "delta search", "修改浏览器主页和搜索引擎"),
-    (On::Either, "yontoo", "在网页里插入广告"),
-    (On::Name, "web companion", "常随其他软件捆绑安装，修改浏览器设置"),
-    (On::Either, "segurazo", "常随其他软件捆绑安装的「杀毒软件」，难以卸载"),
-    (On::Name, "santivirus", "常随其他软件捆绑安装的「杀毒软件」，难以卸载"),
-    (On::Either, "bytefence", "常随其他软件捆绑安装，修改浏览器设置"),
-    (On::Either, "reimage", "夸大系统问题、引导付费的修复软件"),
-    (On::Either, "restoro", "夸大系统问题、引导付费的修复软件"),
-    (On::Name, "pc accelerate", "夸大系统问题、引导付费的优化软件"),
-    (On::Name, "onesafe pc cleaner", "夸大系统问题、引导付费的优化软件"),
-    (On::Name, "mypc backup", "常随其他软件捆绑安装，频繁弹窗"),
+const KNOWN: &[(On, &str, (&str, &str))] = &[
+    (On::Either, "2345", ("2345 系列软件的安装包默认勾选捆绑其他软件，并有修改浏览器主页的记录", "2345 installers pre-select bundled software and have a history of changing the browser home page")),
+    (On::Publisher, "二三四五", ("2345 系列软件的安装包默认勾选捆绑其他软件，并有修改浏览器主页的记录", "2345 installers pre-select bundled software and have a history of changing the browser home page")),
+    (On::Either, "鲁大师", ("安装和运行过程中推广安装其他软件、弹出广告", "Promotes other software and shows ads while installing and running")),
+    (On::Publisher, "奇鲁科技", ("鲁大师的出版商；安装和运行过程中推广安装其他软件", "Publisher of Ludashi; promotes other software while installing and running")),
+    (On::Name, "驱动人生", ("安装驱动时默认捆绑推广其他软件", "Bundles promoted software by default when installing drivers")),
+    (On::Publisher, "驱动人生", ("安装驱动时默认捆绑推广其他软件", "Bundles promoted software by default when installing drivers")),
+    (On::Name, "驱动精灵", ("安装驱动时默认捆绑推广其他软件", "Bundles promoted software by default when installing drivers")),
+    (On::Name, "小鸟壁纸", ("常随其他软件捆绑安装，并在桌面弹出推广内容", "Often bundled with other software; shows promotions on the desktop")),
+    (On::Name, "高速下载器", ("「高速下载器」类安装器常把用户要下载的软件和其他推广软件打包在一起", "\"High-speed downloader\" installers often wrap the software you wanted with other promoted software")),
+    (On::Name, "快压", ("安装包捆绑推广软件，有弹窗广告的记录", "Installer bundles promoted software; has a history of pop-up ads")),
+    (On::Publisher, "重庆重橙", ("国内特供版 Flash 的出版商，「Flash 助手」会弹出推广窗口", "Publisher of the China-only Flash edition; its \"Flash Helper\" shows promotional pop-ups")),
+    (On::Name, "flash助手", ("国内特供版 Flash 附带的组件，会弹出推广窗口", "Component of the China-only Flash edition that shows promotional pop-ups")),
+    (On::Name, "flash helper", ("国内特供版 Flash 附带的组件，会弹出推广窗口", "Component of the China-only Flash edition that shows promotional pop-ups")),
+    (On::Name, "金山毒霸", ("运行中频繁弹出推广和广告窗口，并推广安装其他软件", "Frequently shows promotional and ad pop-ups and promotes other software")),
+    (On::Name, "桌面助手", ("常随其他软件捆绑安装的桌面推广组件", "Desktop promotion component often bundled with other software")),
+    (On::Name, "hao123", ("常随其他软件捆绑安装，用于修改浏览器主页", "Often bundled with other software to change the browser home page")),
+    (On::Either, "conduit", ("广告工具栏和搜索劫持（Conduit / Search Protect）", "Adware toolbar and search hijacker (Conduit / Search Protect)")),
+    (On::Name, "search protect", ("阻止用户改回浏览器主页和搜索引擎", "Stops you from changing your browser home page and search engine back")),
+    (On::Either, "babylon", ("Babylon 工具栏会修改浏览器主页和搜索引擎", "The Babylon toolbar changes the browser home page and search engine")),
+    (On::Either, "opencandy", ("广告捆绑安装器", "Adware bundling installer")),
+    (On::Either, "installcore", ("广告捆绑安装器", "Adware bundling installer")),
+    (On::Name, "ask toolbar", ("广告工具栏，修改浏览器搜索引擎", "Adware toolbar that changes the browser search engine")),
+    (On::Publisher, "ask.com", ("广告工具栏，修改浏览器搜索引擎", "Adware toolbar that changes the browser search engine")),
+    (On::Publisher, "mindspark", ("MyWebSearch 等广告工具栏的出版商", "Publisher of adware toolbars such as MyWebSearch")),
+    (On::Name, "mywebsearch", ("广告工具栏，修改浏览器搜索引擎", "Adware toolbar that changes the browser search engine")),
+    (On::Either, "wajam", ("在网页搜索结果里插入广告", "Injects ads into web search results")),
+    (On::Either, "crossrider", ("广告插件平台", "Adware plug-in platform")),
+    (On::Either, "superfish", ("在网页里插入广告，并安装了不安全的根证书", "Injects ads into web pages and installed an insecure root certificate")),
+    (On::Either, "sweetim", ("广告工具栏，修改浏览器主页", "Adware toolbar that changes the browser home page")),
+    (On::Name, "delta toolbar", ("广告工具栏，修改浏览器主页", "Adware toolbar that changes the browser home page")),
+    (On::Name, "delta search", ("修改浏览器主页和搜索引擎", "Changes the browser home page and search engine")),
+    (On::Either, "yontoo", ("在网页里插入广告", "Injects ads into web pages")),
+    (On::Name, "web companion", ("常随其他软件捆绑安装，修改浏览器设置", "Often bundled with other software; changes browser settings")),
+    (On::Either, "segurazo", ("常随其他软件捆绑安装的「杀毒软件」，难以卸载", "\"Antivirus\" often bundled with other software; hard to uninstall")),
+    (On::Name, "santivirus", ("常随其他软件捆绑安装的「杀毒软件」，难以卸载", "\"Antivirus\" often bundled with other software; hard to uninstall")),
+    (On::Either, "bytefence", ("常随其他软件捆绑安装，修改浏览器设置", "Often bundled with other software; changes browser settings")),
+    (On::Either, "reimage", ("夸大系统问题、引导付费的修复软件", "Repair software that exaggerates system problems to push payment")),
+    (On::Either, "restoro", ("夸大系统问题、引导付费的修复软件", "Repair software that exaggerates system problems to push payment")),
+    (On::Name, "pc accelerate", ("夸大系统问题、引导付费的优化软件", "Optimizer that exaggerates system problems to push payment")),
+    (On::Name, "onesafe pc cleaner", ("夸大系统问题、引导付费的优化软件", "Optimizer that exaggerates system problems to push payment")),
+    (On::Name, "mypc backup", ("常随其他软件捆绑安装，频繁弹窗", "Often bundled with other software; frequent pop-ups")),
 ];
 
 fn lower(s: &str) -> String {
@@ -133,7 +134,7 @@ pub fn known(p: &Program) -> Option<&'static str> {
             On::Publisher => publisher.contains(pat),
             On::Either => name.contains(pat) || publisher.contains(pat),
         };
-        hit.then_some(why)
+        hit.then(|| tr(why.0, why.1))
     })
 }
 

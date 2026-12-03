@@ -5,6 +5,7 @@
 
 pub mod toggle;
 
+use crate::i18n::tr;
 use crate::cleanup::reg;
 use crate::inventory::Program;
 use crate::inventory::parse::path_under;
@@ -44,6 +45,8 @@ pub struct Autorun {
     pub note: Option<String>,
     /// 不能切换的原因；None = 可以切换
     pub locked: Option<String>,
+    /// 只在下次开机运行一次（RunOnce）
+    pub once: bool,
 }
 
 /// Windows 自带、但不在 Windows 目录下的组件（Defender、Media Player…）
@@ -92,12 +95,13 @@ fn service_start(location: &str) -> Option<u32> {
 fn one(l: &LinkItem, dirs: &[(String, &Program)]) -> Option<Autorun> {
     let builtin = is_builtin(l.kind, &l.name, &l.target);
     let owner = dirs.iter().find(|(d, _)| path_under(&l.target, d)).map(|(_, p)| *p);
-    let mut locked = builtin.then(|| "Windows 自带的，不能在这里修改".to_string());
+    let mut locked = builtin.then(|| tr("Windows 自带的，不能在这里修改", "Built into Windows; can't be changed here").to_string());
+    let mut once = false;
     let (kind, enabled, note) = match l.kind {
         LinkKind::Service => {
             let start = service_start(&l.location)?;
             if start <= 1 && locked.is_none() {
-                locked = Some("开机时就加载的服务，不能在这里修改".into());
+                locked = Some(tr("开机时就加载的服务，不能在这里修改", "Loaded at boot; can't be changed here").into());
             }
             (AutorunKind::Service, start != 4, Some(start_name(start).to_string()))
         }
@@ -107,8 +111,9 @@ fn one(l: &LinkItem, dirs: &[(String, &Program)]) -> Option<Autorun> {
         }
         LinkKind::Startup => {
             let approved = toggle::approved_slot(&l.location);
+            once = approved.is_none();
             if approved.is_none() && locked.is_none() {
-                locked = Some("只在下次开机运行一次，不能禁用".into());
+                locked = Some(tr("只在下次开机运行一次，不能禁用", "Runs once at next startup; can't be disabled").into());
             }
             let enabled = approved.map(|(k, v)| toggle::read_approved(&k, &v)).unwrap_or(true);
             (AutorunKind::Startup, enabled, l.note.clone())
@@ -127,6 +132,7 @@ fn one(l: &LinkItem, dirs: &[(String, &Program)]) -> Option<Autorun> {
         builtin,
         note,
         locked,
+        once,
     })
 }
 

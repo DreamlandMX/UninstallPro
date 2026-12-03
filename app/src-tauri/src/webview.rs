@@ -1,6 +1,7 @@
 //! 启动前检查 WebView2 运行时。没有它窗口建不起来（发布版 panic=abort 会无声闪退），
 //! 所以先检查，缺了就弹系统对话框说明并给出下载页。
 
+use crate::i18n::tr;
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
 
@@ -42,10 +43,12 @@ pub fn ensure() -> bool {
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONERROR, MB_YESNO, MessageBoxW, SW_SHOWNORMAL};
     use windows::core::{HSTRING, w};
-    let text = HSTRING::from(
+    let text = HSTRING::from(tr(
         "UninstallPro 需要 Microsoft Edge WebView2 运行时才能显示界面，这台电脑上没有找到。\n\n\
          Windows 11 自带它；Windows 10 可以从微软官网免费下载安装。\n\n是否现在打开下载页面？",
-    );
+        "UninstallPro needs the Microsoft Edge WebView2 Runtime to show its window, and it wasn't found on this PC.\n\n\
+         Windows 11 includes it; on Windows 10 you can download it free from Microsoft.\n\nOpen the download page now?",
+    ));
     unsafe {
         if MessageBoxW(None, &text, w!("UninstallPro"), MB_YESNO | MB_ICONERROR) == IDYES {
             ShellExecuteW(None, w!("open"), &HSTRING::from(DOWNLOAD), None, None, SW_SHOWNORMAL);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import type { Confidence, SpaceItem } from "./api";
   import DeleteModePicker from "./DeleteModePicker.svelte";
   import Rec from "./Rec.svelte";
@@ -21,28 +22,40 @@
 
   // ---------- 清理列表 ----------
 
-  const SUB: { c: Confidence; title: string; rec: "ok" | "mid" | "no"; note: string }[] = [
+  const SUB = $derived<{ c: Confidence; title: string; rec: "ok" | "mid" | "no"; note: string }[]>([
     {
-      c: "high", title: "确定属于已卸载的软件", rec: "ok",
-      note: "这些文件夹的主人已经卸载了（卸载历史里有记录，或者名字和已卸载软件对得上），留着只占地方。",
+      c: "high", title: t("确定属于已卸载的软件", "Definitely from uninstalled software"), rec: "ok",
+      note: t(
+        "这些文件夹的主人已经卸载了（卸载历史里有记录，或者名字和已卸载软件对得上），留着只占地方。",
+        "The software these folders belonged to is gone (it's in the uninstall history, or the names match uninstalled software). They only take up space.",
+      ),
     },
     {
-      c: "medium", title: "没有程序认领，30 天以上没有改动", rec: "mid",
-      note: "没有已安装的程序认领它，也很久没动过，多半是卸载残留；但也可能是免安装的绿色软件的数据。认得出来再勾。",
+      c: "medium", title: t("没有程序认领，30 天以上没有改动", "Unclaimed, unchanged for 30+ days"), rec: "mid",
+      note: t(
+        "没有已安装的程序认领它，也很久没动过，多半是卸载残留；但也可能是免安装的绿色软件的数据。认得出来再勾。",
+        "No installed program claims them and they haven't changed in a long time, so they're most likely leftovers, but they could be data from portable software. Only select what you recognize.",
+      ),
     },
     {
-      c: "low", title: "没有程序认领，最近还在被使用", rec: "no",
-      note: "最近还有改动，说明可能有东西在用它（比如绿色软件、开发工具）。不确定就别勾。",
+      c: "low", title: t("没有程序认领，最近还在被使用", "Unclaimed, but used recently"), rec: "no",
+      note: t(
+        "最近还有改动，说明可能有东西在用它（比如绿色软件、开发工具）。不确定就别勾。",
+        "Recent changes mean something may still use them (portable software, developer tools). Leave them unless you're sure.",
+      ),
     },
-  ];
+  ]);
   const groups = $derived([
     {
-      id: "cache", title: "可清理的缓存", rec: "ok" as const, items: caches,
-      note: "浏览器和各个软件为了加快速度临时存的文件（网页图片、显卡着色器缓存、更新安装包等）。只删缓存文件夹里面的东西，文件夹本身留着；程序下次用到时会自己重新生成，不会丢失设置、聊天记录或文档。正在运行的程序默认不勾。",
+      id: "cache", title: t("可清理的缓存", "Caches you can clean"), rec: "ok" as const, items: caches,
+      note: t(
+        "浏览器和各个软件为了加快速度临时存的文件（网页图片、显卡着色器缓存、更新安装包等）。只删缓存文件夹里面的东西，文件夹本身留着；程序下次用到时会自己重新生成，不会丢失设置、聊天记录或文档。正在运行的程序默认不勾。",
+        "Temporary files that browsers and other software keep to run faster (web images, shader caches, update installers and so on). Only the contents of each cache folder are deleted; the folder stays. Programs rebuild them when needed, and no settings, chat history or documents are lost. Programs that are running aren't selected by default.",
+      ),
     },
     ...SUB.map((s) => ({
       id: `orphan-${s.c}`,
-      title: `已卸载软件的残留 · ${s.title}`,
+      title: `${t("已卸载软件的残留", "Leftovers from uninstalled software")} · ${s.title}`,
       rec: s.rec,
       note: s.note,
       items: orphans.filter((x) => x.confidence === s.c),
@@ -84,31 +97,31 @@
 <section class="main">
   <header class="head">
     {#if !space.journal}
-      <button class="back" onclick={() => (space.view = "overview")} aria-label="返回空间概览">‹</button>
+      <button class="back" onclick={() => (space.view = "overview")} aria-label={t("返回空间概览", "Back to space overview")}>‹</button>
     {/if}
-    <h1>可以清理的空间</h1>
+    <h1>{t("可以清理的空间", "Space you can free up")}</h1>
     <span class="sp"></span>
     {#if !space.journal}
-      <button class="btn" disabled={busy || store.scanning} onclick={loadItems}>{space.loading ? "正在扫描…" : "重新扫描"}</button>
+      <button class="btn" disabled={busy || store.scanning} onclick={loadItems}>{space.loading ? t("正在扫描…", "Scanning…") : t("重新扫描", "Scan again")}</button>
     {/if}
   </header>
 
   {#if space.journal}
     <div class="body">
       <div class="summary">
-        <h2>已清理 {report.done.length} 项{report.bytes > 0 ? `，${formatSize(report.bytes)}` : ""}</h2>
+        <h2>{t(`已清理 ${report.done.length} 项${report.bytes > 0 ? `，${formatSize(report.bytes)}` : ""}`, `Cleaned ${report.done.length} ${report.done.length === 1 ? "item" : "items"}${report.bytes > 0 ? `, ${formatSize(report.bytes)}` : ""}`)}</h2>
         <p>
           {report.purged
-            ? "已永久删除，不能还原。"
-            : "文件在回收站里，可以在「卸载历史」里的「缓存清理」一键还原。"}
+            ? t("已永久删除，不能还原。", "Deleted permanently; can't be restored.")
+            : t("文件在回收站里，可以在「卸载历史」里的「缓存清理」一键还原。", "The files are in the Recycle Bin. You can restore them in one click under Cache cleanup in the uninstall history.")}
         </p>
       </div>
       {#if report.problems.length > 0}
         <div class="group">
-          <div class="gh">没有清理的项<span class="r">{report.problems.length} 项</span></div>
+          <div class="gh">{t("没有清理的项", "Not cleaned")}<span class="r">{t(`${report.problems.length} 项`, `${report.problems.length}`)}</span></div>
           {#each report.problems as e}
             <div class="row">
-              <span class="st">{e.status === "failed" ? "失败" : "跳过"}</span>
+              <span class="st">{e.status === "failed" ? t("失败", "Failed") : t("跳过", "Skipped")}</span>
               <span class="mono" title={e.target}>{e.target}</span>
               <span class="why wide" title={e.detail ?? ""}>{e.detail ?? ""}</span>
             </div>
@@ -118,28 +131,28 @@
     </div>
     <div class="bottom">
       <span class="sp"></span>
-      <button class="btn" onclick={() => { done(); ui.view = "history"; }}>查看卸载历史</button>
-      <button class="btn p" onclick={done}>完成</button>
+      <button class="btn" onclick={() => { done(); ui.view = "history"; }}>{t("查看卸载历史", "View uninstall history")}</button>
+      <button class="btn p" onclick={done}>{t("完成", "Done")}</button>
     </div>
   {:else}
     <div class="body">
       {#if !fresh}
-        <div class="state"><p class="dim">{store.scanning ? `正在计算占用 ${done_} / ${store.programs.length}…` : "正在查找可清理的缓存和残留…"}</p></div>
+        <div class="state"><p class="dim">{store.scanning ? t(`正在计算占用 ${done_} / ${store.programs.length}…`, `Measuring disk usage ${done_} / ${store.programs.length}…`) : t("正在查找可清理的缓存和残留…", "Looking for caches and leftovers to clean…")}</p></div>
       {:else if space.items.length === 0}
         <div class="state">
-          <h2>没有可以清理的</h2>
-          <p class="dim">没有找到程序缓存，也没有已卸载软件留下的文件夹。</p>
+          <h2>{t("没有可以清理的", "Nothing to clean")}</h2>
+          <p class="dim">{t("没有找到程序缓存，也没有已卸载软件留下的文件夹。", "No program caches, and no folders left by uninstalled software.")}</p>
         </div>
       {:else}
         <div class="summary">
-          <p>默认只勾选了「推荐清理」的项。每组下面写了里面是什么、为什么能删；标「看情况」「不建议」的请认出来再勾。</p>
+          <p>{t("默认只勾选了「推荐清理」的项。每组下面写了里面是什么、为什么能删；标「看情况」「不建议」的请认出来再勾。", "Only items marked Safe to clean are selected by default. Each group explains what's inside and why it can go; only select Your call or Not advised items you recognize.")}</p>
           {#if space.error}<p class="err">{space.error}</p>{/if}
         </div>
         {#each groups as g (g.id)}
           {@const st = groupState(g.items)}
           <div class="group">
             <div class="gh">
-              <button class="cb" class:on={st === "on"} class:mix={st === "mix"} disabled={busy} aria-label="全选 {g.title}" onclick={() => toggleGroup(g.items)}></button>
+              <button class="cb" class:on={st === "on"} class:mix={st === "mix"} disabled={busy} aria-label={t(`全选 ${g.title}`, `Select all: ${g.title}`)} onclick={() => toggleGroup(g.items)}></button>
               {g.title}
               <Rec level={g.rec} />
               <span class="r">{formatSize(sum(g.items))}</span>
@@ -147,7 +160,7 @@
             <div class="gnote">{g.note}</div>
             {#each g.items as x (x.id)}
               <div class="row" class:blocked={!!x.blocked}>
-                <button class="cb" class:on={sel.has(x.id)} disabled={!!x.blocked || busy} aria-label="选择" onclick={() => toggle(x)}></button>
+                <button class="cb" class:on={sel.has(x.id)} disabled={!!x.blocked || busy} aria-label={t("选择", "Select")} onclick={() => toggle(x)}></button>
                 {#if x.group === "cache"}<span class="who" title={x.name ?? ""}>{x.name ?? ""}</span>{/if}
                 <span class="mono" title={x.target}>{x.target}</span>
                 <span class="why" title={x.blocked ?? x.reason}>{x.blocked ?? x.reason}</span>
@@ -160,11 +173,11 @@
     </div>
     {#if fresh && space.items.length > 0}
       <div class="bottom">
-        <span class="dim">已选 {selItems.length} 项{selBytes > 0 ? ` · ${formatSize(selBytes)}` : ""}</span>
+        <span class="dim">{t(`已选 ${selItems.length} 项`, `${selItems.length} selected`)}{selBytes > 0 ? ` · ${formatSize(selBytes)}` : ""}</span>
         <span class="sp"></span>
         <DeleteModePicker disabled={busy} />
         <button class="btn p" disabled={busy || selItems.length === 0} onclick={onClean}>
-          {space.cleaning ? "正在清理…" : "清理所选"}
+          {space.cleaning ? t("正在清理…", "Cleaning…") : t("清理所选", "Clean selected")}
         </button>
       </div>
     {/if}

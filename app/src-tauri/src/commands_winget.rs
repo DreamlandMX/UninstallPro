@@ -56,7 +56,7 @@ pub async fn upgrade_package(app: tauri::AppHandle, id: String, source: Option<S
         {
             let mut b = st.busy.lock().unwrap();
             if *b {
-                return Err("已经有一个更新在进行".to_string());
+                return Err(tr("已经有一个更新在进行", "Another update is in progress").to_string());
             }
             *b = true;
         }
@@ -68,7 +68,7 @@ pub async fn upgrade_package(app: tauri::AppHandle, id: String, source: Option<S
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::applog::result("winget 更新", &r, |u: &crate::winget::UpgradeResult| format!("{log_id}：返回 {}（{}）", u.code, u.code_hex));
+    crate::applog::result(tr("winget 更新", "winget upgrade"), &r, |u: &crate::winget::UpgradeResult| tf!("{log_id}：返回 {}（{}）", "{log_id}: returned {} ({})", u.code, u.code_hex));
     r
 }
 
@@ -126,26 +126,26 @@ pub(crate) fn write_export(
     if format == "csv" {
         let (ids, note) = match winget_ids(programs, accept) {
             Ok(m) => (m, None),
-            Err(WingetError::NeedAgreement { .. }) => (HashMap::new(), Some("没有同意 winget 软件源协议，winget id 一栏留空".to_string())),
-            Err(e) => (HashMap::new(), Some(format!("{}，winget id 一栏留空", e.message()))),
+            Err(WingetError::NeedAgreement { .. }) => (HashMap::new(), Some(tr("没有同意 winget 软件源协议，winget id 一栏留空", "winget source agreement not accepted; winget id column left empty").to_string())),
+            Err(e) => (HashMap::new(), Some(tf!("{}，winget id 一栏留空", "{}; winget id column left empty", e.message()))),
         };
         let (text, count) = crate::export::csv(programs, sizes, &ids);
         let file = match dest {
             Some(f) => f,
-            None => default_dir()?.join(format!("程序列表-{stamp}.csv")),
+            None => default_dir()?.join(tf!("程序列表-{stamp}.csv", "programs-{stamp}.csv")),
         };
         std::fs::write(&file, text).map_err(other)?;
         Ok(ExportedList { path: file.to_string_lossy().into_owned(), count, extra: None, extra_count: 0, note })
     } else if format == "winget" {
         let (file, txt) = match dest {
             Some(f) => {
-                let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "程序列表".into());
-                let txt = f.with_file_name(format!("{stem}-需要手动安装.txt"));
+                let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| tr("程序列表", "programs").into());
+                let txt = f.with_file_name(tf!("{stem}-需要手动安装.txt", "{stem}-install-manually.txt"));
                 (f, txt)
             }
             None => {
                 let dir = default_dir()?;
-                (dir.join(format!("程序列表-{stamp}.winget.json")), dir.join(format!("程序列表-{stamp}-需要手动安装.txt")))
+                (dir.join(tf!("程序列表-{stamp}.winget.json", "programs-{stamp}.winget.json")), dir.join(tf!("程序列表-{stamp}-需要手动安装.txt", "programs-{stamp}-install-manually.txt")))
             }
         };
         winget::export(&file, accept)?;
@@ -156,6 +156,6 @@ pub(crate) fn write_export(
         std::fs::write(&txt, text).map_err(other)?;
         Ok(ExportedList { path: file.to_string_lossy().into_owned(), count, extra: Some(txt.to_string_lossy().into_owned()), extra_count, note: None })
     } else {
-        Err(WingetError::Other { message: format!("不支持的格式：{format}") })
+        Err(WingetError::Other { message: tf!("不支持的格式：{format}", "Unsupported format: {format}") })
     }
 }

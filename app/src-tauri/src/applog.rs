@@ -4,6 +4,7 @@
 //! 不记：注册表的值、文件内容、浏览器扩展的数据。路径和程序名会出现在日志里（只存在本机）。
 //! 没有调用 `init`（单元测试、e2e）时什么都不写。
 
+use crate::i18n::tr;
 use crate::cleanup::journal::{Journal, Status};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -35,7 +36,7 @@ pub fn init(source: &'static str) {
     prune(&d, std::time::SystemTime::now());
     *LOGGER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Logger { dir: d, source });
     install_panic_hook();
-    info(&format!("启动 UninstallPro {}（{}）", env!("CARGO_PKG_VERSION"), if crate::elevation::is_elevated() { "管理员" } else { "非管理员" }));
+    info(&tf!("启动 UninstallPro {}（{}）", "Starting UninstallPro {} ({})", env!("CARGO_PKG_VERSION"), if crate::elevation::is_elevated() { tr("管理员", "admin") } else { tr("非管理员", "not admin") }));
 }
 
 pub fn info(msg: &str) {
@@ -61,7 +62,7 @@ pub fn today_file() -> Option<PathBuf> {
 pub fn journal(op: &str, r: &Result<Journal, String>) {
     match r {
         Ok(j) => info(&journal_summary(op, j)),
-        Err(e) => error(&format!("{op}失败：{e}")),
+        Err(e) => error(&tf!("{op}失败：{e}", "{op} failed: {e}")),
     }
 }
 
@@ -69,7 +70,7 @@ pub fn journal(op: &str, r: &Result<Journal, String>) {
 pub fn journals(op: &str, r: &Result<Vec<Journal>, String>) {
     match r {
         Ok(list) => list.iter().for_each(|j| info(&journal_summary(op, j))),
-        Err(e) => error(&format!("{op}失败：{e}")),
+        Err(e) => error(&tf!("{op}失败：{e}", "{op} failed: {e}")),
     }
 }
 
@@ -77,14 +78,15 @@ pub fn journals(op: &str, r: &Result<Vec<Journal>, String>) {
 pub fn result<T>(op: &str, r: &Result<T, String>, ok: impl FnOnce(&T) -> String) {
     match r {
         Ok(v) => info(&format!("{op}：{}", ok(v))),
-        Err(e) => error(&format!("{op}失败：{e}")),
+        Err(e) => error(&tf!("{op}失败：{e}", "{op} failed: {e}")),
     }
 }
 
 fn journal_summary(op: &str, j: &Journal) -> String {
     let count = |s: Status| j.items.iter().filter(|e| e.status == s).count();
-    let mut s = format!(
+    let mut s = tf!(
         "{op}：{}，历史 {}，完成 {}，跳过 {}，失败 {}，重启后删除 {}",
+        "{op}: {}, history {}, done {}, skipped {}, failed {}, delete after restart {}",
         j.program,
         j.id,
         count(Status::Done),
@@ -93,7 +95,7 @@ fn journal_summary(op: &str, j: &Journal) -> String {
         count(Status::RebootPending)
     );
     if let Some(src) = &j.source {
-        s.push_str(&format!("（来源 {src}）"));
+        s.push_str(&tf!("（来源 {src}）", " (source {src})"));
     }
     if j.restored_at.is_some() {
         let ok = j.items.iter().filter(|e| matches!(e.restored, Some(Ok(())))).count();
@@ -105,17 +107,17 @@ fn journal_summary(op: &str, j: &Journal) -> String {
                 _ => None,
             })
             .collect();
-        s.push_str(&format!("；已还原 {ok}，还原失败 {}", bad.len()));
+        s.push_str(&tf!("；已还原 {ok}，还原失败 {}", "; restored {ok}, restore failed {}", bad.len()));
         for b in bad.iter().take(MAX_FAILED) {
-            s.push_str(&format!("\n    还原失败 {b}"));
+            s.push_str(&tf!("\n    还原失败 {b}", "\n    restore failed {b}"));
         }
     }
     let failed: Vec<_> = j.items.iter().filter(|e| e.status == Status::Failed).collect();
     for e in failed.iter().take(MAX_FAILED) {
-        s.push_str(&format!("\n    失败 {:?} {} — {}", e.kind, e.target, e.detail.as_deref().unwrap_or("")));
+        s.push_str(&tf!("\n    失败 {:?} {} — {}", "\n    failed {:?} {} — {}", e.kind, e.target, e.detail.as_deref().unwrap_or("")));
     }
     if failed.len() > MAX_FAILED {
-        s.push_str(&format!("\n    ……另外 {} 项失败", failed.len() - MAX_FAILED));
+        s.push_str(&tf!("\n    ……另外 {} 项失败", "\n    …{} more failed", failed.len() - MAX_FAILED));
     }
     s
 }
@@ -148,7 +150,7 @@ fn file_name(t: &Now) -> String {
 fn format_line(t: &Now, level: &str, source: &str, msg: &str) -> String {
     let mut m: String = msg.trim_end().chars().take(MAX_LINE).collect();
     if msg.chars().count() > MAX_LINE {
-        m.push_str("……（已截断）");
+        m.push_str(tr("……（已截断）", "…(truncated)"));
     }
     // 多行内容（崩溃信息、清理失败列表）后面几行缩进，一眼能看出属于同一条
     let m = m.replace("\r\n", "\n").replace('\n', "\n    ").replace("\n        ", "\n    ");
@@ -162,7 +164,7 @@ fn write(level: &str, msg: &str) {
     let _ = append(&l.dir.join(file_name(&t)), &format_line(&t, level, l.source, msg));
 }
 
-const FULL_NOTE: &str = "今天的日志超过 5 MB，后面的内容不再记录\r\n";
+const FULL_NOTE: &str = "今天的日志超过 5 MB，后面的内容不再记录 / Today's log exceeded 5 MB; nothing more is recorded\r\n";
 
 /// 追加一行；放不下时只写一次「后面不再记录」，之后什么都不写（窗口版和命令行版可能同时写同一个文件）
 fn append(file: &Path, line: &str) -> std::io::Result<()> {
@@ -225,7 +227,7 @@ fn install_panic_hook() {
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
             .unwrap_or_default();
         let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
-        error(&format!("程序出错（线程 {thread}，位置 {at}）：{msg}"));
+        error(&tf!("程序出错（线程 {thread}，位置 {at}）：{msg}", "Crash (thread {thread}, at {at}): {msg}"));
         prev(info);
     }));
 }

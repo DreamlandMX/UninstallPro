@@ -7,6 +7,7 @@ pub mod recycle;
 pub mod reg;
 pub mod system;
 
+use crate::i18n::tr;
 use crate::leftovers::{Leftover, LeftoverKind};
 use journal::{Entry, Journal, Status};
 use serde::Deserialize;
@@ -66,9 +67,9 @@ pub fn clean(items: &[Leftover], j: &mut Journal, other_install_dirs: &[String],
             }
             LeftoverKind::RegKey => {
                 if let Err(why) = guard::check_reg(&l.target, false) {
-                    entry(l, Status::Skipped, Some(format!("禁止删除：{why}")))
+                    entry(l, Status::Skipped, Some(tf!("禁止删除：{why}", "Protected: {why}")))
                 } else if !reg::key_exists(&l.target) {
-                    entry(l, Status::Skipped, Some("已经不存在".into()))
+                    entry(l, Status::Skipped, Some(tr("已经不存在", "No longer exists").into()))
                 } else {
                     let f = format!("{n}.reg");
                     backup_then(l, &f, reg::export_key(&l.target, &dir.join(&f)), || reg::delete_key(&l.target))
@@ -77,9 +78,9 @@ pub fn clean(items: &[Leftover], j: &mut Journal, other_install_dirs: &[String],
             LeftoverKind::RegValue => {
                 let v = l.value.as_deref().unwrap_or("");
                 if let Err(why) = guard::check_reg_value(&l.target, v) {
-                    entry(l, Status::Skipped, Some(format!("禁止删除：{why}")))
+                    entry(l, Status::Skipped, Some(tf!("禁止删除：{why}", "Protected: {why}")))
                 } else if !reg::value_exists(&l.target, v) {
-                    entry(l, Status::Skipped, Some("已经不存在".into()))
+                    entry(l, Status::Skipped, Some(tr("已经不存在", "No longer exists").into()))
                 } else {
                     let f = format!("{n}.reg");
                     backup_then(l, &f, reg::export_value(&l.target, v, &dir.join(&f)), || reg::delete_value(&l.target, v))
@@ -88,23 +89,23 @@ pub fn clean(items: &[Leftover], j: &mut Journal, other_install_dirs: &[String],
             LeftoverKind::Service => {
                 let name = l.name.clone().unwrap_or_default();
                 if let Err(why) = guard::check_reg(&l.target, true) {
-                    entry(l, Status::Skipped, Some(format!("禁止删除：{why}")))
+                    entry(l, Status::Skipped, Some(tf!("禁止删除：{why}", "Protected: {why}")))
                 } else if !reg::key_exists(&l.target) {
-                    entry(l, Status::Skipped, Some("已经不存在".into()))
+                    entry(l, Status::Skipped, Some(tr("已经不存在", "No longer exists").into()))
                 } else {
                     let f = format!("{n}.reg");
                     // 注册表键 + 服务配置都备份好才删除
                     let backup = reg::export_key(&l.target, &dir.join(&f)).and_then(|()| {
                         let cfg = system::query_service_config(&name)?;
                         let json = serde_json::to_vec_pretty(&cfg).map_err(|e| e.to_string())?;
-                        std::fs::write(dir.join(service_config_file(&f)), json).map_err(|e| format!("保存服务配置失败：{e}"))
+                        std::fs::write(dir.join(service_config_file(&f)), json).map_err(|e| tf!("保存服务配置失败：{e}", "Saving the service configuration failed: {e}"))
                     });
                     backup_then(l, &f, backup, || system::stop_and_delete_service(&name))
                 }
             }
             LeftoverKind::Task => {
                 if !system::task_exists(&l.target) {
-                    entry(l, Status::Skipped, Some("已经不存在".into()))
+                    entry(l, Status::Skipped, Some(tr("已经不存在", "No longer exists").into()))
                 } else {
                     let f = format!("{n}.xml");
                     backup_then(l, &f, system::backup_task(&l.target, &dir.join(&f)), || system::delete_task(&l.target))
@@ -125,9 +126,9 @@ pub fn delete_files(files: &[&Leftover], j: &mut Journal, mode: DeleteMode, chec
     for &l in files {
         let p = PathBuf::from(&l.target);
         if let Err(why) = check(&p) {
-            j.items.push(entry(l, Status::Skipped, Some(format!("禁止删除：{why}"))));
+            j.items.push(entry(l, Status::Skipped, Some(tf!("禁止删除：{why}", "Protected: {why}"))));
         } else if std::fs::symlink_metadata(&p).is_err() {
-            j.items.push(entry(l, Status::Skipped, Some("已经不存在".into())));
+            j.items.push(entry(l, Status::Skipped, Some(tr("已经不存在", "No longer exists").into())));
         } else {
             to_recycle.push((l, p));
         }
@@ -156,13 +157,13 @@ pub fn delete_files(files: &[&Leftover], j: &mut Journal, mode: DeleteMode, chec
             recycle::Outcome::Recycled(r) => {
                 let mut e = entry(l, Status::Done, None);
                 if r.is_none() {
-                    e.detail = Some("已进回收站，但没拿到回收站里的位置，只能手动还原".into());
+                    e.detail = Some(tr("已进回收站，但没拿到回收站里的位置，只能手动还原", "Moved to the Recycle Bin, but its location there is unknown; restore it manually").into());
                 }
                 e.recycled = r;
                 e
             }
             recycle::Outcome::NotRecyclable => {
-                entry(l, Status::Skipped, Some("回收站放不下或这个盘没有回收站，没有删（不会永久删除）".into()))
+                entry(l, Status::Skipped, Some(tr("回收站放不下或这个盘没有回收站，没有删（不会永久删除）", "Too big for the Recycle Bin, or this drive has none; not deleted (never deleted permanently)").into()))
             }
             recycle::Outcome::Failed(why) => entry(l, Status::Failed, Some(why)),
         };
@@ -174,7 +175,7 @@ pub fn delete_files(files: &[&Leftover], j: &mut Journal, mode: DeleteMode, chec
 /// 备份成功才删除
 fn backup_then(l: &Leftover, file: &str, backup: Result<(), String>, delete: impl FnOnce() -> Result<(), String>) -> Entry {
     if let Err(e) = backup {
-        return entry(l, Status::Skipped, Some(format!("备份失败，没有删除：{e}")));
+        return entry(l, Status::Skipped, Some(tf!("备份失败，没有删除：{e}", "Backup failed; not deleted: {e}")));
     }
     match delete() {
         Ok(()) => {
@@ -202,7 +203,7 @@ fn restore_service(name: &str, dir: &Path, reg_backup: &str) -> Result<(), Strin
         std::fs::read(&cfg_file).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let created = match (&cfg, name.is_empty()) {
         (Some(c), false) => system::recreate_service(name, c),
-        _ => Err("没有服务配置备份，只还原了注册表，重启电脑后生效".into()),
+        _ => Err(tr("没有服务配置备份，只还原了注册表，重启电脑后生效", "No service configuration backup; only the registry was restored, effective after a restart").into()),
     };
     reg::import(&dir.join(reg_backup))?;
     created
@@ -218,19 +219,19 @@ pub fn undo(j: &mut Journal) -> Result<(), String> {
         let r = match e.kind {
             LeftoverKind::File | LeftoverKind::Dir => match &e.recycled {
                 Some(r) => recycle::restore(Path::new(r), Path::new(&e.target)),
-                None => Err("没有记录回收站里的位置，请到回收站手动还原".into()),
+                None => Err(tr("没有记录回收站里的位置，请到回收站手动还原", "Its Recycle Bin location wasn't recorded; restore it from the Recycle Bin manually").into()),
             },
             LeftoverKind::RegKey | LeftoverKind::RegValue => match &e.backup {
                 Some(b) => reg::import(&dir.join(b)),
-                None => Err("没有备份".into()),
+                None => Err(tr("没有备份", "No backup").into()),
             },
             LeftoverKind::Service => match &e.backup {
                 Some(b) => restore_service(e.name.as_deref().unwrap_or_default(), &dir, b),
-                None => Err("没有备份".into()),
+                None => Err(tr("没有备份", "No backup").into()),
             },
             LeftoverKind::Task => match &e.backup {
                 Some(b) => system::restore_task(&e.target, &dir.join(b)),
-                None => Err("没有备份".into()),
+                None => Err(tr("没有备份", "No backup").into()),
             },
         };
         e.restored = Some(r);
@@ -250,15 +251,15 @@ pub fn reboot_delete(j: &mut Journal, targets: &[String], other_install_dirs: &[
         }
         let p = PathBuf::from(&e.target);
         if let Err(why) = guard::check_path(&p, other_install_dirs) {
-            e.detail = Some(format!("禁止删除：{why}"));
+            e.detail = Some(tf!("禁止删除：{why}", "Protected: {why}"));
             continue;
         }
         match recycle::delete_on_reboot(&p) {
             Ok(()) => {
                 e.status = Status::RebootPending;
-                e.detail = Some("重启后删除".into());
+                e.detail = Some(tr("重启后删除", "Deleted after restart").into());
             }
-            Err(why) => e.detail = Some(format!("登记重启删除失败：{why}")),
+            Err(why) => e.detail = Some(tf!("登记重启删除失败：{why}", "Scheduling delete-on-restart failed: {why}")),
         }
     }
     j.save()
@@ -281,6 +282,7 @@ mod tests {
             reason: String::new(),
             checked: true,
             blocked: None,
+            driver: false,
         }
     }
 

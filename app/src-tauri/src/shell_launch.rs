@@ -5,6 +5,8 @@
 //! IShellWindows → 桌面窗口 → IShellBrowser → 当前视图 → IShellFolderViewDual → IShellDispatch2::ShellExecute），
 //! 新进程由 Explorer 启动，继承的是 Explorer 的普通权限。拿不到 Explorer 时报错，不退回到管理员身份启动。
 
+use crate::i18n::tr;
+
 #[cfg(windows)]
 pub fn open_as_user(file: &str, args: &str) -> Result<(), String> {
     use windows::Win32::System::Com::{
@@ -57,20 +59,20 @@ pub fn open_as_user(file: &str, args: &str) -> Result<(), String> {
         if init.is_ok() {
             CoUninitialize();
         }
-        r.map_err(|e| format!("无法以普通权限启动：{}", e.message()))
+        r.map_err(|e| tf!("无法以普通权限启动：{}", "Can't start without admin rights: {}", e.message()))
     }
 }
 
 #[cfg(not(windows))]
 pub fn open_as_user(_file: &str, _args: &str) -> Result<(), String> {
-    Err("只支持 Windows".into())
+    Err(tr("只支持 Windows", "Windows only").into())
 }
 
 /// 用默认浏览器打开网址（普通权限）。只接受 https 网址。
 pub fn open_url_as_user(url: &str) -> Result<(), String> {
     let ok = url.starts_with("https://") && url.len() <= 2048 && !url.chars().any(|c| c.is_whitespace() || c == '"' || c.is_control());
     if !ok {
-        return Err("只能打开 https 网址".into());
+        return Err(tr("只能打开 https 网址", "Only https URLs can be opened").into());
     }
     open_as_user(url, "")
 }

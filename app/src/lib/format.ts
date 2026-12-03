@@ -1,3 +1,4 @@
+import { t } from "./i18n.svelte";
 // 显示用的格式化函数
 
 export function formatSize(bytes: number | null | undefined): string {
@@ -25,11 +26,15 @@ function startOfDay(ms: number): number {
 export function formatAgo(ms: number | null | undefined, now = Date.now()): string {
   if (ms == null) return "—";
   const days = Math.round((startOfDay(now) - startOfDay(ms)) / DAY);
-  if (days <= 0) return "今天";
-  if (days === 1) return "昨天";
-  if (days < 60) return `${days} 天前`;
-  if (days < 365) return `${Math.floor(days / 30)} 个月前`;
-  return `${Math.floor(days / 365)} 年前`;
+  if (days <= 0) return t("今天", "Today");
+  if (days === 1) return t("昨天", "Yesterday");
+  if (days < 60) return t(`${days} 天前`, `${days} days ago`);
+  if (days < 365) {
+    const m = Math.floor(days / 30);
+    return t(`${m} 个月前`, m === 1 ? "1 month ago" : `${m} months ago`);
+  }
+  const y = Math.floor(days / 365);
+  return t(`${y} 年前`, y === 1 ? "1 year ago" : `${y} years ago`);
 }
 
 export function daysSince(ms: number, now = Date.now()): number {

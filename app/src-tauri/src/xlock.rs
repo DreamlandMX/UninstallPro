@@ -3,6 +3,7 @@
 //! - 命令行 `--uninstall` 运行卸载程序期间持有 `CLI_BUSY`。
 //! 对象只要还有句柄开着就存在，所以「存在」就等于「对方正忙」；进程退出时系统自动关掉句柄。
 
+use crate::i18n::tr;
 use std::sync::Mutex;
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE};
 use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
@@ -74,7 +75,9 @@ pub fn set_gui_busy(busy: bool) {
     }
 }
 
-pub const CLI_BUSY_MSG: &str = "命令行正在卸载一个程序，请等它结束";
+pub fn cli_busy_msg() -> String {
+    tr("命令行正在卸载一个程序，请等它结束", "The command line is uninstalling a program; wait for it to finish").to_string()
+}
 
 #[cfg(test)]
 mod tests {

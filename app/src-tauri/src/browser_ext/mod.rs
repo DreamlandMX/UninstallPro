@@ -5,6 +5,7 @@ pub mod chromium;
 pub mod firefox;
 pub mod policy;
 
+use crate::i18n::tr;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -235,7 +236,7 @@ fn valid_profile_dir(d: &str) -> bool {
 
 /// 用浏览器打开它的扩展管理页（以当前登录用户的普通权限启动，不继承本程序的管理员权限）
 pub fn open_manage(e: &Extension) -> Result<(), String> {
-    let exe = browser_exe(e.browser).ok_or_else(|| format!("没有找到 {} 浏览器", e.browser.label()))?;
+    let exe = browser_exe(e.browser).ok_or_else(|| tf!("没有找到 {} 浏览器", "{} browser not found", e.browser.label()))?;
     let args = manage_args(e);
     let line = args.iter().map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() }).collect::<Vec<_>>().join(" ");
     crate::shell_launch::open_as_user(&exe.to_string_lossy(), &line)
@@ -258,20 +259,21 @@ pub fn remove_policy(key: &str, value: &str) -> Result<crate::cleanup::journal::
     let p = fresh
         .iter()
         .find(|p| p.key.eq_ignore_ascii_case(key) && p.value == value)
-        .ok_or("这条策略已经不在了，请刷新列表")?;
+        .ok_or(tr("这条策略已经不在了，请刷新列表", "This policy is gone; refresh the list"))?;
     let item = Leftover {
         id: 0,
         kind: LeftoverKind::RegValue,
         target: p.key.clone(),
         value: Some(p.value.clone()),
-        name: Some(format!("{} 扩展 {}", p.browser.label(), p.ext_id)),
+        name: Some(tf!("{} 扩展 {}", "{} extension {}", p.browser.label(), p.ext_id)),
         bytes: None,
         confidence: Confidence::High,
-        reason: "浏览器强制安装扩展的策略".into(),
+        reason: tr("浏览器强制安装扩展的策略", "Browser policy that force-installs an extension").into(),
         checked: true,
         blocked: None,
+        driver: false,
     };
-    let mut j = crate::cleanup::journal::Journal::new("浏览器扩展策略".into(), None, None);
+    let mut j = crate::cleanup::journal::Journal::new(tr("浏览器扩展策略", "Browser extension policy").into(), None, None);
     j.ran_uninstaller = false;
     j.source = Some("extensions".into());
     crate::cleanup::clean(std::slice::from_ref(&item), &mut j, &[], crate::cleanup::DeleteMode::Recycle)?;

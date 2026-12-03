@@ -1,6 +1,7 @@
 //! 可清理的缓存：程序数据目录（AppData / ProgramData / 商店应用的 Packages）里名字是已知缓存的文件夹。
 //! 只清理文件夹里面的东西，文件夹本身留着，免得程序因为找不到它而出错。
 
+use crate::i18n::tr;
 use super::size::is_cache_dir;
 use crate::safety;
 use std::os::windows::fs::MetadataExt;
@@ -34,14 +35,14 @@ fn lower(p: &Path) -> String {
 pub fn check_with(path: &Path, roots: &[PathBuf]) -> Result<(), String> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if !is_cache_dir(&name) {
-        return Err("不是已知的缓存文件夹".into());
+        return Err(tr("不是已知的缓存文件夹", "Not a known cache folder").into());
     }
     let pl = lower(path);
     let Some(root) = roots.iter().find(|r| pl.starts_with(&format!("{}\\", lower(r)))) else {
-        return Err("不在程序数据目录里".into());
+        return Err(tr("不在程序数据目录里", "Not inside a program data folder").into());
     };
     if safety::is_protected(path) {
-        return Err("受保护的位置".into());
+        return Err(tr("受保护的位置", "Protected location").into());
     }
     // 从数据目录往下每一级都不能是链接，否则可能删到别处
     let rel = &path.to_string_lossy()[root.to_string_lossy().trim_end_matches(['\\', '/']).len() + 1..];
@@ -49,11 +50,11 @@ pub fn check_with(path: &Path, roots: &[PathBuf]) -> Result<(), String> {
     for part in rel.split(['\\', '/']).filter(|s| !s.is_empty()) {
         cur.push(part);
         if is_link(&cur) {
-            return Err("路径里有符号链接或目录联接".into());
+            return Err(tr("路径里有符号链接或目录联接", "Path contains a symbolic link or junction").into());
         }
     }
     if !path.is_dir() {
-        return Err("已经不存在".into());
+        return Err(tr("已经不存在", "No longer exists").into());
     }
     Ok(())
 }

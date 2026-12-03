@@ -3,7 +3,7 @@ members = ["cli", "updater-tests"]
 
 [package]
 name = "uninstall-pro"
-version = "1.0.0"
+version = "1.1.0"
 description = "UninstallPro - Windows 卸载与残留清理工具"
 authors = ["UninstallPro"]
 edition = "2024"
@@ -33,6 +33,7 @@ tauri-plugin-updater = "2"
 windows-core = "0.61"
 windows = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Security",
     "Win32_System_Threading",
     "Win32_System_ProcessStatus",

@@ -6,6 +6,7 @@
 pub mod files;
 pub mod shortcuts;
 
+use crate::i18n::tr;
 use crate::cleanup::{self, DeleteMode, guard, journal::{Entry, Journal, Status}};
 use crate::footprint::{Footprint, caches, locate::path_key};
 use crate::inventory::Program;
@@ -85,16 +86,16 @@ pub struct Scan {
 }
 
 /// 「运行」框和资源管理器地址栏的历史
-const REG_TRACES: &[(&str, &str, &str)] = &[
+const REG_TRACES: &[(&str, (&str, &str), (&str, &str))] = &[
     (
         r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
-        "「运行」框历史",
-        "按 Win+R 打开的「运行」框里输入过的命令。",
+        ("「运行」框历史", "Run box history"),
+        ("按 Win+R 打开的「运行」框里输入过的命令。", "Commands typed into the Run box (Win+R)."),
     ),
     (
         r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths",
-        "资源管理器地址栏历史",
-        "在资源管理器地址栏里输入过的路径。",
+        ("资源管理器地址栏历史", "File Explorer address bar history"),
+        ("在资源管理器地址栏里输入过的路径。", "Paths typed into the File Explorer address bar."),
     ),
 ];
 
@@ -119,10 +120,10 @@ fn value_names(key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-const REG_GROUPS: &[(Group, &str, &str)] = &[
-    (Group::Orphan, "已卸载软件留下的注册表项", "软件卸载后留在注册表里的设置，没有程序会再用到。"),
-    (Group::Uninstall, "卸载列表里的失效项", "「设置 → 应用」里点了只会报错的条目，对应的程序文件已经没了。"),
-    (Group::BrokenRef, "指向不存在文件的注册表项", "失效的右键菜单、文件关联、程序路径等，指向的文件已经不存在。"),
+const REG_GROUPS: &[(Group, (&str, &str), (&str, &str))] = &[
+    (Group::Orphan, ("已卸载软件留下的注册表项", "Registry entries left by removed software"), ("软件卸载后留在注册表里的设置，没有程序会再用到。", "Settings left in the registry after software was uninstalled; no program uses them anymore.")),
+    (Group::Uninstall, ("卸载列表里的失效项", "Broken entries in the uninstall list"), ("「设置 → 应用」里点了只会报错的条目，对应的程序文件已经没了。", "Entries in Settings → Apps that only show an error; the program files are gone.")),
+    (Group::BrokenRef, ("指向不存在文件的注册表项", "Registry entries pointing to missing files"), ("失效的右键菜单、文件关联、程序路径等，指向的文件已经不存在。", "Broken context menu items, file associations, app paths and so on whose target files no longer exist.")),
 ];
 
 /// 扫描（只读）。`footprints`：程序列表页已经算好的占用，用来找缓存。
@@ -149,7 +150,7 @@ pub fn scan(programs: &[Program], footprints: &HashMap<String, Footprint>) -> Sc
             .iter()
             .map(|(p, b)| Detail {
                 path: p.to_string_lossy().into_owned(),
-                note: if p.is_dir() { "文件夹".into() } else { "文件".into() },
+                note: if p.is_dir() { tr("文件夹", "Folder").into() } else { tr("文件", "File").into() },
                 bytes: Some(*b),
             })
             .collect();
@@ -173,9 +174,9 @@ pub fn scan(programs: &[Program], footprints: &HashMap<String, Footprint>) -> Sc
         }
         push(
             Category::Software,
-            format!("{} 的缓存", l.name.clone().unwrap_or_default()),
+            tf!("{} 的缓存", "{} cache", l.name.clone().unwrap_or_default()),
             l.target.clone(), l.bytes, 1, l.checked,
-            if l.checked { "软件临时存的网页图片、显卡着色器、更新包等，删掉后会按需重新生成，不影响设置和文档。".into() } else { "程序正在运行，默认不勾。".into() },
+            if l.checked { tr("软件临时存的网页图片、显卡着色器、更新包等，删掉后会按需重新生成，不影响设置和文档。", "Web images, shader caches, update packages and so on that software keeps temporarily. They're recreated as needed; settings and documents aren't affected.").into() } else { tr("程序正在运行，默认不勾。", "Program is running; not selected by default.").into() },
             Source::Cache(l),
             Vec::new(),
         );
@@ -184,6 +185,7 @@ pub fn scan(programs: &[Program], footprints: &HashMap<String, Footprint>) -> Sc
     // 注册表垃圾：和注册表页同一套扫描，只要那边默认勾选的
     let found: Vec<Finding> = registry::scan(programs).into_iter().filter(|f| f.item.checked && f.item.blocked.is_none()).collect();
     for (g, label, reason) in REG_GROUPS {
+        let (label, reason) = (tr(label.0, label.1), tr(reason.0, reason.1));
         let v: Vec<Finding> = found.iter().filter(|f| f.group == *g).cloned().collect();
         if !v.is_empty() {
             let details = v
@@ -212,12 +214,13 @@ pub fn scan(programs: &[Program], footprints: &HashMap<String, Footprint>) -> Sc
         if shortcuts::is_broken(&t, &fs) {
             let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             let bytes = std::fs::metadata(&p).map(|m| m.len()).ok();
-            push(Category::Shortcut, name, p.to_string_lossy().into_owned(), bytes, 1, true, format!("指向的 {t} 已经不存在"), Source::Lnk(p), Vec::new());
+            push(Category::Shortcut, name, p.to_string_lossy().into_owned(), bytes, 1, true, tf!("指向的 {t} 已经不存在", "Target {t} no longer exists"), Source::Lnk(p), Vec::new());
         }
     }
 
     // 使用痕迹：注册表里的历史
     for (key, label, reason) in REG_TRACES {
+        let (label, reason) = (tr(label.0, label.1), tr(reason.0, reason.1));
         let n = value_names(key).len();
         if n > 0 {
             let details = value_data(key).into_iter().map(|(_, data)| Detail { path: data, note: String::new(), bytes: None }).collect();
@@ -242,6 +245,7 @@ fn leftover(kind: LeftoverKind, target: String, value: Option<String>, name: &st
         reason: String::new(),
         checked: true,
         blocked: None,
+        driver: false,
     }
 }
 
@@ -255,9 +259,14 @@ fn soften(e: &mut Entry) {
         return;
     }
     let d = e.detail.clone().unwrap_or_default();
-    if d.contains("占用") || d.contains("权限") {
+    // 中英文的说明都要认（说明文字随界面语言）
+    if ["占用", "权限", "in use", "ccess denied"].iter().any(|k| d.contains(k)) {
         e.status = Status::Skipped;
-        e.detail = Some(if d.contains("其余已删除") { format!("{d}（正在使用的跳过了）") } else { "正在使用或没有权限，跳过".into() });
+        e.detail = Some(if d.contains("其余已删除") || d.contains("the rest were deleted") {
+            tf!("{d}（正在使用的跳过了）", "{d} (files in use were skipped)")
+        } else {
+            tr("正在使用或没有权限，跳过", "In use or access denied; skipped").into()
+        });
     }
 }
 
@@ -267,7 +276,7 @@ pub fn clean(scan: &Scan, ids: &[usize], programs: &[Program], mode: DeleteMode)
 }
 
 fn clean_with(scan: &Scan, ids: &[usize], programs: &[Program], mode: DeleteMode, areas: &[files::Area], lnk_roots: &[PathBuf]) -> Result<Journal, String> {
-    let mut j = Journal::new("垃圾清理".into(), None, None);
+    let mut j = Journal::new(tr("垃圾清理", "Junk cleanup").into(), None, None);
     j.source = Some("junk".into());
     let now = SystemTime::now();
     let running = procs::running_exes();
@@ -289,7 +298,7 @@ fn clean_with(scan: &Scan, ids: &[usize], programs: &[Program], mode: DeleteMode
             }
             Source::Cache(l) => {
                 if procs::runs_under(&path_key(Path::new(&l.target)), &running) {
-                    j.items.push(skipped(&l.target, &item.label, "程序正在运行，跳过"));
+                    j.items.push(skipped(&l.target, &item.label, tr("程序正在运行，跳过", "Program is running; skipped")));
                     continue;
                 }
                 match space::cache_contents(l, &cache_roots) {
@@ -302,7 +311,7 @@ fn clean_with(scan: &Scan, ids: &[usize], programs: &[Program], mode: DeleteMode
                     if registry::still_valid(f, &fs) {
                         regs.push(f.item.clone());
                     } else {
-                        j.items.push(cleanup::entry(&f.item, Status::Skipped, Some("扫描后又恢复正常了，没有删除".into())));
+                        j.items.push(cleanup::entry(&f.item, Status::Skipped, Some(tr("扫描后又恢复正常了，没有删除", "Back to normal since the scan; not deleted").into())));
                     }
                 }
             }
@@ -313,7 +322,7 @@ fn clean_with(scan: &Scan, ids: &[usize], programs: &[Program], mode: DeleteMode
                     let b = std::fs::metadata(p).map(|m| m.len()).ok();
                     lnk_files.push(leftover(LeftoverKind::File, s, None, &item.label, b));
                 } else {
-                    j.items.push(skipped(&s, &item.label, "指向的程序又存在了，没有删除"));
+                    j.items.push(skipped(&s, &item.label, tr("指向的程序又存在了，没有删除", "The target program exists again; not deleted")));
                 }
             }
             Source::RegValues(key) => {
@@ -324,7 +333,7 @@ fn clean_with(scan: &Scan, ids: &[usize], programs: &[Program], mode: DeleteMode
         }
     }
     if area_files.is_empty() && lnk_files.is_empty() && cache_files.is_empty() && regs.is_empty() && j.items.is_empty() {
-        return Err("没有选中可以清理的项".into());
+        return Err(tr("没有选中可以清理的项", "Nothing cleanable is selected").into());
     }
 
     // 注册表：先导出 .reg 再删（和其他页面一样）
@@ -352,6 +361,23 @@ mod tests {
     fn set_old(p: &Path) {
         let t = SystemTime::now() - Duration::from_secs(3 * 24 * 3600);
         fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+    }
+
+    /// 被占用的说明不管是中文还是英文，都算跳过而不是失败
+    #[test]
+    fn soften_reads_both_languages() {
+        let mk = |d: &str| {
+            let mut e = cleanup::entry(&leftover(LeftoverKind::File, r"C:x".into(), None, "x", None), Status::Failed, Some(d.into()));
+            soften(&mut e);
+            e
+        };
+        for d in ["文件被其他程序占用", "File is in use by another program", "Access denied"] {
+            assert_eq!(mk(d).status, Status::Skipped, "{d}");
+        }
+        let e = crate::i18n::with_lang(true, || mk("2 files in use or access denied; the rest were deleted"));
+        assert_eq!(e.status, Status::Skipped);
+        assert!(e.detail.unwrap().ends_with("(files in use were skipped)"));
+        assert_eq!(mk("Internal error").status, Status::Failed);
     }
 
     /// 在假目录里完整跑一遍：扫描结果 → 永久删除 / 回收站 → 还原

@@ -1,5 +1,6 @@
 //! 卸载历史：每次清理一个文件夹 %LOCALAPPDATA%\UninstallPro\history\<id>\，里面是 manifest.json 和备份文件。
 
+use crate::i18n::tr;
 use crate::leftovers::LeftoverKind;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -129,16 +130,16 @@ impl Journal {
 
     pub fn load(id: &str) -> Result<Journal, String> {
         let f = dir_of(id)?.join("manifest.json");
-        let b = std::fs::read(&f).map_err(|e| format!("读不到历史记录：{e}"))?;
-        serde_json::from_slice(&b).map_err(|e| format!("历史记录损坏：{e}"))
+        let b = std::fs::read(&f).map_err(|e| tf!("读不到历史记录：{e}", "Can't read the history record: {e}"))?;
+        serde_json::from_slice(&b).map_err(|e| tf!("历史记录损坏：{e}", "History record is corrupt: {e}"))
     }
 }
 
 fn dir_of(id: &str) -> Result<PathBuf, String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
-        return Err("无效的历史记录编号".into());
+        return Err(tr("无效的历史记录编号", "Invalid history ID").into());
     }
-    Ok(root().ok_or("找不到 LOCALAPPDATA")?.join(id))
+    Ok(root().ok_or(tr("找不到 LOCALAPPDATA", "LOCALAPPDATA not found"))?.join(id))
 }
 
 /// 所有历史，最新的在前

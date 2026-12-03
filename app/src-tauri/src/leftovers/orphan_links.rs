@@ -7,6 +7,7 @@
 //! - 引导 / 系统启动的驱动：列出来但不能删
 //! - U 盘、网络盘、没展开的变量等拿不准的：不算孤儿
 
+use crate::i18n::tr;
 use super::{Confidence, Leftover, LeftoverKind, confidence::default_checked};
 use crate::cleanup::{self, DeleteMode, guard, journal::{Journal, Status}};
 use crate::inventory::Program;
@@ -30,19 +31,19 @@ fn parent(p: &str) -> Option<&str> {
 /// 返回把握和说明；None = 不是孤儿或拿不准。
 fn judge(targets: &[&str], kind: LinkKind, location: &str, fs: &dyn Probe) -> Option<(Confidence, &'static str)> {
     let mut conf = Confidence::High;
-    let mut why = "文件和所在的文件夹都已不存在";
+    let mut why = tr("文件和所在的文件夹都已不存在", "the target file and its folder are gone");
     for t in targets {
         match classify(t, wow(location), fs) {
             PathState::Missing => {
                 let dir_gone = parent(t).is_some_and(|d| fs.exists(d) == Some(false));
                 if !dir_gone && conf < Confidence::Medium {
                     conf = Confidence::Medium;
-                    why = "文件已不存在，所在的文件夹还在";
+                    why = tr("文件已不存在，所在的文件夹还在", "the target file is gone, but its folder remains");
                 }
             }
             PathState::MissingSystem => {
                 conf = Confidence::Low;
-                why = "文件已不存在，但在 Windows 目录下，可能是系统重定向造成的";
+                why = tr("文件已不存在，但在 Windows 目录下，可能是系统重定向造成的", "the target file is gone, but it's under the Windows folder and may be a system redirect");
             }
             PathState::Exists | PathState::Unknown => return None,
         }
@@ -55,10 +56,10 @@ fn judge(targets: &[&str], kind: LinkKind, location: &str, fs: &dyn Probe) -> Op
 
 fn what(kind: LinkKind) -> &'static str {
     match kind {
-        LinkKind::Service => "服务",
-        LinkKind::Driver => "驱动",
-        LinkKind::Task => "计划任务",
-        _ => "开机自启",
+        LinkKind::Service => tr("服务", "Service"),
+        LinkKind::Driver => tr("驱动", "Driver"),
+        LinkKind::Task => tr("计划任务", "Scheduled task"),
+        _ => tr("开机自启", "Startup item"),
     }
 }
 
@@ -68,8 +69,8 @@ fn shape(l: &LinkItem) -> Option<(LeftoverKind, String, Option<String>, Option<S
         LinkKind::Service | LinkKind::Driver => {
             let svc = l.location.rsplit('\\').next()?.to_string();
             let mut blocked = guard::check_reg(&l.location, true).err();
-            if l.kind == LinkKind::Driver && matches!(l.note.as_deref(), Some("引导") | Some("系统")) {
-                blocked = Some("开机时就加载的驱动，删掉可能无法启动".into());
+            if l.kind == LinkKind::Driver && matches!(l.note.as_deref(), Some("引导" | "系统" | "Boot" | "System")) {
+                blocked = Some(tr("开机时就加载的驱动，删掉可能无法启动", "Driver loaded at boot; removing it may stop Windows from starting").into());
             }
             Some((LeftoverKind::Service, l.location.clone(), None, Some(svc), blocked))
         }
@@ -108,12 +109,12 @@ pub fn evaluate(items: &[LinkItem], programs: &[Program], fs: &dyn Probe) -> Vec
         let Some((confidence, why)) = judge(&targets, first.kind, loc, fs) else { continue };
         let Some((kind, target, value, name, blocked)) = shape(first) else { continue };
         let owner = dirs.iter().find(|(d, _)| targets.iter().any(|t| path_under(t, d))).map(|(_, n)| *n);
-        let mut reason = format!("{}「{}」指向的{why}", what(first.kind), first.name);
+        let mut reason = tf!("{}「{}」指向的{why}", "{} \"{}\": {why}", what(first.kind), first.name);
         if let Some(o) = owner {
-            reason.push_str(&format!("（原属于「{o}」）"));
+            reason.push_str(&tf!("（原属于「{o}」）", " (belonged to \"{o}\")"));
         }
         let checked = default_checked(confidence, kind, &target, blocked.is_some());
-        out.push(Leftover { id: 0, kind, target, value, name, bytes: None, confidence, reason, checked, blocked });
+        out.push(Leftover { id: 0, kind, target, value, name, bytes: None, confidence, reason, checked, blocked, driver: first.kind == LinkKind::Driver });
     }
     out.sort_by(|a, b| a.confidence.cmp(&b.confidence).then_with(|| a.target.to_lowercase().cmp(&b.target.to_lowercase())));
     for (i, x) in out.iter_mut().enumerate() {
@@ -135,7 +136,7 @@ fn same(a: &Leftover, b: &Leftover) -> bool {
 
 /// 清理选中的孤儿项：删除前重新扫描一次，仍是孤儿的才删（注册表先备份），写一条「孤儿项清理」历史
 pub fn clean(chosen: Vec<Leftover>, programs: &[Program], mode: DeleteMode) -> Result<Journal, String> {
-    let mut j = Journal::new("孤儿项清理".into(), None, None);
+    let mut j = Journal::new(tr("孤儿项清理", "Orphan cleanup").into(), None, None);
     j.ran_uninstaller = false;
     j.source = Some("orphans".into());
     let fresh = candidates(&Index::build(), programs);
@@ -146,14 +147,14 @@ pub fn clean(chosen: Vec<Leftover>, programs: &[Program], mode: DeleteMode) -> R
                 j.items.push(cleanup::entry(&c, Status::Skipped, f.blocked.clone()));
             }
             Some(f) => items.push(f.clone()),
-            None => j.items.push(cleanup::entry(&c, Status::Skipped, Some("扫描后又恢复正常了，没有删除".into()))),
+            None => j.items.push(cleanup::entry(&c, Status::Skipped, Some(tr("扫描后又恢复正常了，没有删除", "Back to normal since the scan; not deleted").into()))),
         }
     }
     if !items.is_empty() {
         cleanup::clean(&items, &mut j, &[], mode)?;
     }
     if j.items.is_empty() {
-        return Err("没有选中可以清理的项".into());
+        return Err(tr("没有选中可以清理的项", "Nothing cleanable is selected").into());
     }
     j.save()?;
     Ok(j)

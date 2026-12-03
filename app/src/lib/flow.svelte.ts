@@ -7,6 +7,7 @@ import {
 import { refresh } from "./inventory.svelte";
 import { prefs } from "./prefs.svelte";
 import type { ViewId } from "./nav";
+import { t } from "./i18n.svelte";
 
 export const ui = $state({
   view: "programs" as ViewId,
@@ -155,7 +156,7 @@ export async function stop() {
 export async function recheck() {
   flow.error = null;
   try {
-    if (await stillRegistered()) flow.error = "它还在已安装列表里。";
+    if (await stillRegistered()) flow.error = t("它还在已安装列表里。", "It's still in the installed programs list.");
     else await scan();
   } catch (e) {
     fail(e);

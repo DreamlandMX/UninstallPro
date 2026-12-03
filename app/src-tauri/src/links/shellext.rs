@@ -1,5 +1,6 @@
 //! 右键菜单：文件 / 文件夹 / 桌面背景上的 shell 命令和 ContextMenuHandlers。
 
+use crate::i18n::tr;
 use super::{LinkItem, LinkKind, target_of};
 use winreg::RegKey;
 use winreg::enums::HKEY_CLASSES_ROOT;
@@ -61,11 +62,11 @@ fn clsid_dll(hkcr: &RegKey, clsid: &str) -> Option<String> {
 
 fn where_name(base: &str) -> &'static str {
     match base {
-        "*" => "所有文件",
-        "AllFilesystemObjects" => "文件和文件夹",
-        "Directory" | "Folder" => "文件夹",
-        r"Directory\Background" | "DesktopBackground" => "空白处",
-        "Drive" => "磁盘",
+        "*" => tr("所有文件", "All files"),
+        "AllFilesystemObjects" => tr("文件和文件夹", "Files and folders"),
+        "Directory" | "Folder" => tr("文件夹", "Folders"),
+        r"Directory\Background" | "DesktopBackground" => tr("空白处", "Background"),
+        "Drive" => tr("磁盘", "Drives"),
         _ => "",
     }
 }

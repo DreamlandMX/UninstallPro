@@ -1,3 +1,5 @@
+#[macro_use]
+mod i18n;
 mod applog;
 mod autoruns;
 mod browser_ext;
@@ -34,14 +36,20 @@ pub static TEST_REG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 界面打开后由前端用 set_language 改成用户选的语言；在那之前先跟随系统
+    i18n::set_en(i18n::system_is_en());
     // 窗口版不处理命令行参数：提示改用命令行版，然后照常打开窗口
     if std::env::args().skip(1).any(|a| a.starts_with("--") || a == "/?") {
         use windows::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK, MessageBoxW};
-        use windows::core::w;
+        use windows::core::{HSTRING, w};
+        let text = HSTRING::from(i18n::tr(
+            "命令行请用 UninstallPro-cli.exe（和 UninstallPro 装在同一个文件夹）。\n\n例如：UninstallPro-cli --help\n\n现在照常打开窗口。",
+            "For the command line, use UninstallPro-cli.exe (in the same folder as UninstallPro).\n\nFor example: UninstallPro-cli --help\n\nThe window will now open as usual.",
+        ));
         unsafe {
             MessageBoxW(
                 None,
-                w!("命令行请用 UninstallPro-cli.exe（和 UninstallPro 装在同一个文件夹）。\n\n例如：UninstallPro-cli --help\n\n现在照常打开窗口。"),
+                &text,
                 w!("UninstallPro"),
                 MB_OK | MB_ICONINFORMATION,
             );
@@ -84,6 +92,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::set_language,
             commands::log_frontend,
             commands::log_file,
             commands_update::app_update_check,

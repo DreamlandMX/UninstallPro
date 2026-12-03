@@ -1,5 +1,6 @@
 //! 把注册表里的卸载命令整理成可以直接运行的形式。
 
+use crate::i18n::tr;
 use crate::inventory::model::{Category, Kind};
 use crate::inventory::{Program, parse};
 use std::path::{Path, PathBuf};
@@ -18,7 +19,7 @@ impl Launch {
     /// 交给 CreateProcess 的完整命令行；不经过 cmd，参数不会被当成命令执行
     pub fn command_line(&self) -> String {
         if let Some(f) = &self.appx {
-            return format!("移除应用包 {f}");
+            return tf!("移除应用包 {f}", "Remove app package {f}");
         }
         format!("\"{}\"{}", self.exe.display(), self.args)
     }
@@ -37,18 +38,18 @@ fn guid_of(reg_key: &str) -> Option<&str> {
 
 pub fn prepare(p: &Program) -> Result<Launch, String> {
     if p.is_self {
-        return Err("这是正在运行的 UninstallPro 自己，请关闭它后在「设置 → 应用」里卸载".into());
+        return Err(tr("这是正在运行的 UninstallPro 自己，请关闭它后在「设置 → 应用」里卸载", "This is the running UninstallPro itself; close it and uninstall it from Settings → Apps").into());
     }
     if p.kind == Kind::Appx {
         if p.category == Category::System {
-            return Err("Windows 自带的应用，不能卸载".into());
+            return Err(tr("Windows 自带的应用，不能卸载", "Built-in Windows app; can't be uninstalled").into());
         }
         return Ok(Launch { exe: PathBuf::new(), args: String::new(), msi: false, appx: Some(p.id.clone()) });
     }
     let cmd = match (&p.uninstall_cmd, p.reg_key.as_deref().and_then(guid_of)) {
         (Some(c), _) if !c.trim().is_empty() => c.clone(),
         (_, Some(g)) if p.kind == Kind::Msi => format!("MsiExec.exe /X{g}"),
-        _ => return Err("注册表里没有卸载命令".into()),
+        _ => return Err(tr("注册表里没有卸载命令", "No uninstall command in the registry").into()),
     };
     parse_command(&cmd, &|p: &Path| p.is_file())
 }
@@ -101,10 +102,10 @@ pub fn msi_quiet_args(args: &str) -> String {
 pub fn parse_command(cmd: &str, exists: &dyn Fn(&Path) -> bool) -> Result<Launch, String> {
     let cmd = parse::expand_env(cmd.trim());
     let (exe_s, rest) = if let Some(r) = cmd.strip_prefix('"') {
-        let end = r.find('"').ok_or("卸载命令的引号不完整")?;
+        let end = r.find('"').ok_or(tr("卸载命令的引号不完整", "The uninstall command has unbalanced quotes"))?;
         (r[..end].to_string(), r[end + 1..].to_string())
     } else {
-        let exe = parse::exe_from_command(&cmd).ok_or("卸载命令是空的")?;
+        let exe = parse::exe_from_command(&cmd).ok_or(tr("卸载命令是空的", "The uninstall command is empty"))?;
         let s = exe.to_string_lossy().into_owned();
         let rest = cmd[s.len().min(cmd.len())..].to_string();
         (s, rest)
@@ -121,7 +122,7 @@ pub fn parse_command(cmd: &str, exists: &dyn Fn(&Path) -> bool) -> Result<Launch
     let msi = exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("msiexec.exe"));
     let args = if msi { msi_uninstall_args(&rest) } else { rest };
     if !exists(&exe) {
-        return Err(format!("卸载程序不存在：{}", exe.display()));
+        return Err(tf!("卸载程序不存在：{}", "Uninstaller not found: {}", exe.display()));
     }
     Ok(Launch { exe, args, msi, appx: None })
 }

@@ -1,5 +1,6 @@
 // 「浏览器扩展」页的状态：切换页面后保留列表
 import { listExtensions, openExtensionPage, removeExtPolicy, type Extension, type Journal, type PolicyEntry } from "./api";
+import { t } from "./i18n.svelte";
 
 export const exts = $state({
   items: [] as Extension[],
@@ -50,7 +51,7 @@ export async function removePolicy(e: Extension, p: PolicyEntry) {
   try {
     const journal = await removeExtPolicy(p.key, p.value);
     const failed = journal.items.find((i) => i.status !== "done");
-    if (failed) exts.removeError = failed.detail ?? "没有删除成功";
+    if (failed) exts.removeError = failed.detail ?? t("没有删除成功", "Couldn't remove it");
     else exts.removed = { journal, ext: e.name ?? e.extId };
     exts.removing = null;
     await load();

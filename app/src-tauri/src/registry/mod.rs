@@ -8,6 +8,7 @@ pub mod paths;
 pub mod refs;
 pub mod remaining;
 
+use crate::i18n::tr;
 use crate::cleanup::{guard, reg};
 use crate::inventory::Program;
 use crate::leftovers::{Confidence, Leftover, LeftoverKind, confidence::default_checked};
@@ -109,7 +110,7 @@ pub fn evaluate(cands: Vec<Candidate>, fs: &dyn Probe, progid_exists: &dyn Fn(&s
         let confidence = judged.max(c.cap);
         let mut reason = c.reason;
         if matches!(c.check, Check::Paths { .. }) && judged == Confidence::Low {
-            reason.push_str("（在 Windows 目录下，默认不选）");
+            reason.push_str(tr("（在 Windows 目录下，默认不选）", " (under the Windows folder; not selected by default)"));
         }
         let blocked = match c.kind {
             LeftoverKind::RegValue => guard::check_reg_value(&c.target, c.value.as_deref().unwrap_or("")).err(),
@@ -128,6 +129,7 @@ pub fn evaluate(cands: Vec<Candidate>, fs: &dyn Probe, progid_exists: &dyn Fn(&s
                 reason,
                 checked,
                 blocked,
+                driver: false,
             },
             group: c.group,
             tag: c.tag,
@@ -165,7 +167,7 @@ pub fn downgrade_owned(f: &mut [Finding], installed_dirs: &[String], fs: &dyn Pr
         if owner.is_some() {
             x.item.confidence = Confidence::Medium;
             x.item.checked = false;
-            x.item.reason.push_str("（所属程序还装着，默认不选）");
+            x.item.reason.push_str(tr("（所属程序还装着，默认不选）", " (its program is still installed; not selected by default)"));
         }
     }
 }
@@ -189,7 +191,7 @@ pub fn installed_names(programs: &[Program]) -> HashSet<String> {
 pub fn clean_findings(chosen: Vec<Finding>) -> Result<crate::cleanup::journal::Journal, String> {
     use crate::cleanup::{self, journal::{Journal, Status}};
     let fs = paths::RealFs::new();
-    let mut j = Journal::new("注册表清理".into(), None, None);
+    let mut j = Journal::new(tr("注册表清理", "Registry cleanup").into(), None, None);
     j.ran_uninstaller = false;
     j.source = Some("registry".into());
     let (items, stale): (Vec<Finding>, Vec<Finding>) = chosen.into_iter().partition(|f| still_valid(f, &fs));
@@ -198,7 +200,7 @@ pub fn clean_findings(chosen: Vec<Finding>) -> Result<crate::cleanup::journal::J
         cleanup::clean(&items, &mut j, &[], cleanup::DeleteMode::Recycle)?;
     }
     for f in &stale {
-        j.items.push(cleanup::entry(&f.item, Status::Skipped, Some("扫描后又恢复正常了，没有删除".into())));
+        j.items.push(cleanup::entry(&f.item, Status::Skipped, Some(tr("扫描后又恢复正常了，没有删除", "Back to normal since the scan; not deleted").into())));
     }
     j.save()?;
     Ok(j)

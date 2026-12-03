@@ -5,6 +5,7 @@
 
 pub mod shot;
 
+use crate::i18n::tr;
 use crate::inventory::{Program, parse};
 use crate::leftovers::LeftoverKind;
 use serde::{Deserialize, Serialize};
@@ -172,7 +173,7 @@ pub fn root() -> Option<PathBuf> {
 
 fn file_of(dir: &Path, id: &str) -> Result<PathBuf, String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
-        return Err("无效的追踪记录编号".into());
+        return Err(tr("无效的追踪记录编号", "Invalid trace ID").into());
     }
     Ok(dir.join(format!("{id}.json")))
 }
@@ -220,7 +221,7 @@ pub fn mark_used_in(dir: &Path, id: &str) -> Result<(), String> {
 }
 
 pub fn mark_used(id: &str) -> Result<(), String> {
-    mark_used_in(&root().ok_or("找不到 LOCALAPPDATA")?, id)
+    mark_used_in(&root().ok_or(tr("找不到 LOCALAPPDATA", "LOCALAPPDATA not found"))?, id)
 }
 
 #[cfg(test)]

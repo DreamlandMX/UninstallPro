@@ -6,6 +6,7 @@ import {
   type ExportedList, type Upgradable, type WingetError,
 } from "./api";
 import { refresh } from "./inventory.svelte";
+import { t } from "./i18n.svelte";
 
 const AGREED = "winget.agreed.v1";
 const AUTO = "winget.autoCheck.v1";
@@ -87,9 +88,9 @@ export function probe(): Promise<void> {
 function message(e: unknown): { text: string; detail?: string[] } {
   const w = e as WingetError;
   switch (w?.kind) {
-    case "missing": return { text: "系统里没有 winget" };
-    case "unrecognized": return { text: "winget 输出格式无法识别", detail: w.tail };
-    case "failed": return { text: `winget 出错（0x${(w.code >>> 0).toString(16).toUpperCase().padStart(8, "0")}）`, detail: w.tail };
+    case "missing": return { text: t("系统里没有 winget", "winget isn't installed on this PC") };
+    case "unrecognized": return { text: t("winget 输出格式无法识别", "Couldn't read winget's output"), detail: w.tail };
+    case "failed": return { text: t(`winget 出错（0x${hex(w.code)}）`, `winget failed (0x${hex(w.code)})`), detail: w.tail };
     case "other": return { text: w.message };
     default: return { text: String(e) };
   }
@@ -116,7 +117,7 @@ export async function check(): Promise<void> {
     upd.items = await checkUpdates(upd.agreed);
     upd.checked = true;
   } catch (e) {
-    fail(e, () => void check(), "检查更新失败");
+    fail(e, () => void check(), t("检查更新失败", "Couldn't check for updates"));
   } finally {
     upd.checking = false;
   }
@@ -188,14 +189,17 @@ export async function exportList(format: "csv" | "winget"): Promise<void> {
     const r: ExportedList = await exportPrograms(format, upd.agreed);
     upd.notice =
       format === "csv"
-        ? { ok: true, text: `已导出 ${r.count} 个程序到表格${r.note ? `（${r.note}）` : ""}`, path: r.path }
+        ? { ok: true, text: t(`已导出 ${r.count} 个程序到表格${r.note ? `（${r.note}）` : ""}`, `Exported ${r.count} ${r.count === 1 ? "program" : "programs"} to a spreadsheet${r.note ? ` (${r.note})` : ""}`), path: r.path }
         : {
             ok: true,
-            text: `已导出 ${r.count} 个能用 winget 装回的程序${r.extraCount > 0 ? `，另有 ${r.extraCount} 个需要手动安装（名单在同一文件夹）` : ""}`,
+            text: t(
+              `已导出 ${r.count} 个能用 winget 装回的程序${r.extraCount > 0 ? `，另有 ${r.extraCount} 个需要手动安装（名单在同一文件夹）` : ""}`,
+              `Exported ${r.count} ${r.count === 1 ? "program" : "programs"} that winget can reinstall${r.extraCount > 0 ? `; ${r.extraCount} more need manual install (list in the same folder)` : ""}`,
+            ),
             path: r.path,
           };
   } catch (e) {
-    fail(e, () => void exportList(format), "导出失败");
+    fail(e, () => void exportList(format), t("导出失败", "Export failed"));
   } finally {
     upd.exporting = null;
   }
@@ -205,4 +209,8 @@ export async function exportList(format: "csv" | "winget"): Promise<void> {
 export async function startup(): Promise<void> {
   await probe();
   if (upd.version && upd.autoCheck) void check();
+}
+
+function hex(code: number): string {
+  return (code >>> 0).toString(16).toUpperCase().padStart(8, "0");
 }

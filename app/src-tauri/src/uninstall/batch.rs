@@ -78,6 +78,7 @@ mod tests {
             reason: String::new(),
             checked: true,
             blocked: None,
+            driver: false,
         }
     }
 

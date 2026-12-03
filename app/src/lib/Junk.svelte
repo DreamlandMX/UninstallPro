@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   // 垃圾清理：选分类 → 扫描（只读）→ 按类看明细、勾选 → 清理
   import type { JunkCategory, JunkItem } from "./api";
   import DeleteModePicker from "./DeleteModePicker.svelte";
@@ -11,28 +12,43 @@
   import { prefs } from "./prefs.svelte";
   import { clean, done, junk, scan } from "./junkscan.svelte";
 
-  const CATS: { id: JunkCategory; title: string; note: string; rec: "ok" | "mid" }[] = [
+  const CATS = $derived<{ id: JunkCategory; title: string; note: string; rec: "ok" | "mid" }[]>([
     {
-      id: "system", title: "系统垃圾", rec: "ok",
-      note: "临时文件、Windows 更新下载过的安装包、错误报告、蓝屏转储、缩略图缓存。都是 Windows 和软件用完没删的东西，临时文件只删 24 小时以前的。",
+      id: "system", title: t("系统垃圾", "System junk"), rec: "ok",
+      note: t(
+        "临时文件、Windows 更新下载过的安装包、错误报告、蓝屏转储、缩略图缓存。都是 Windows 和软件用完没删的东西，临时文件只删 24 小时以前的。",
+        "Temporary files, installers downloaded by Windows Update, error reports, crash dumps and the thumbnail cache. Windows and other software left them behind; only temporary files older than 24 hours are deleted.",
+      ),
     },
     {
-      id: "software", title: "常用软件垃圾", rec: "ok",
-      note: "浏览器和各个软件的缓存（网页图片、显卡着色器、更新包等）。删掉后软件会按需重新生成，不会丢设置、聊天记录和文档；正在运行的软件默认不勾。",
+      id: "software", title: t("常用软件垃圾", "Software junk"), rec: "ok",
+      note: t(
+        "浏览器和各个软件的缓存（网页图片、显卡着色器、更新包等）。删掉后软件会按需重新生成，不会丢设置、聊天记录和文档；正在运行的软件默认不勾。",
+        "Caches from browsers and other software (web images, shader caches, update packages and so on). Software rebuilds them as needed, and no settings, chat history or documents are lost. Software that's running isn't selected by default.",
+      ),
     },
     {
-      id: "registry", title: "注册表垃圾", rec: "ok",
-      note: "已卸载软件留下的设置、「设置 → 应用」里的失效条目、失效的右键菜单和文件关联。和「注册表」页同一套判断，删除前自动备份。",
+      id: "registry", title: t("注册表垃圾", "Registry junk"), rec: "ok",
+      note: t(
+        "已卸载软件留下的设置、「设置 → 应用」里的失效条目、失效的右键菜单和文件关联。和「注册表」页同一套判断，删除前自动备份。",
+        "Settings left by uninstalled software, dead entries in Settings → Apps, and broken context-menu items and file associations. Same rules as the Registry page; backed up before removal.",
+      ),
     },
     {
-      id: "shortcut", title: "失效的快捷方式", rec: "ok",
-      note: "桌面和开始菜单里，指向的程序和所在文件夹都已经被删掉、点了打不开的快捷方式。指向 U 盘、网络盘的不算。",
+      id: "shortcut", title: t("失效的快捷方式", "Broken shortcuts"), rec: "ok",
+      note: t(
+        "桌面和开始菜单里，指向的程序和所在文件夹都已经被删掉、点了打不开的快捷方式。指向 U 盘、网络盘的不算。",
+        "Desktop and Start menu shortcuts whose program and folder are both gone, so they no longer open. Shortcuts to USB or network drives don't count.",
+      ),
     },
     {
-      id: "traces", title: "使用痕迹", rec: "mid",
-      note: "最近打开的文件、任务栏跳转列表、「运行」框和资源管理器地址栏的历史。不占多少空间，删了只是清除记录（不会删到文件本身），默认不勾。",
+      id: "traces", title: t("使用痕迹", "Activity history"), rec: "mid",
+      note: t(
+        "最近打开的文件、任务栏跳转列表、「运行」框和资源管理器地址栏的历史。不占多少空间，删了只是清除记录（不会删到文件本身），默认不勾。",
+        "Recent files, taskbar jump lists, and Run box and File Explorer address bar history. It takes little space; deleting it only clears the records (the files themselves stay). Not selected by default.",
+      ),
     },
-  ];
+  ]);
 
   /** 分类默认展开；小项默认收起 */
   let closed = $state<Record<string, boolean>>({});
@@ -50,7 +66,7 @@
       m.set(k, [...(m.get(k) ?? []), x]);
     }
     return [...m.values()]
-      .map((xs) => ({ key: `${c}:${xs[0].programId ?? xs[0].label}`, name: xs[0].label.replace(/ 的缓存$/, ""), items: xs, programId: xs[0].programId }))
+      .map((xs) => ({ key: `${c}:${xs[0].programId ?? xs[0].label}`, name: xs[0].label.replace(/ 的缓存$| cache$/i, ""), items: xs, programId: xs[0].programId }))
       .sort((a, b) => sum(b.items) - sum(a.items));
   }
   function subState(xs: JunkItem[]): "on" | "mix" | "off" {
@@ -71,7 +87,7 @@
   function subHint(xs: JunkItem[]): string {
     const off = xs.find((x) => !x.checked);
     if (off && off.category === "software") return off.reason;
-    if (xs.length > 1) return `${xs.length} 个缓存文件夹`;
+    if (xs.length > 1) return t(`${xs.length} 个缓存文件夹`, `${xs.length} cache folders`);
     const x = xs[0];
     if (x.category === "software") return x.target;
     return x.reason;
@@ -122,11 +138,11 @@
     const b = sum(xs);
     const n = count(xs);
     if (b > 0) return formatSize(b);
-    return n > 0 ? `${n} 项` : "";
+    return n > 0 ? t(`${n} 项`, n === 1 ? "1 item" : `${n} items`) : "";
   }
   function itemSize(x: JunkItem): string {
     if (x.bytes != null && x.bytes > 0) return formatSize(x.bytes);
-    return `${x.count} 项`;
+    return t(`${x.count} 项`, x.count === 1 ? "1 item" : `${x.count} items`);
   }
 
   const report = $derived.by(() => {
@@ -139,38 +155,38 @@
       problems: items.filter((e) => e.status !== "done"),
     };
   });
-  const inUse = $derived(report.problems.filter((e) => e.status === "skipped" && (e.detail ?? "").includes("正在使用")).length);
+  const inUse = $derived(report.problems.filter((e) => e.status === "skipped" && /正在使用|in use/i.test(e.detail ?? "")).length);
 </script>
 
 <section class="main">
   <header class="head">
-    <h1>垃圾清理</h1>
+    <h1>{t("垃圾清理", "Junk cleanup")}</h1>
     {#if scanned && !junk.journal}
-      <span class="cnt">共找到 {formatSize(sum(junk.items.filter((x) => junk.cats[x.category])))}</span>
+      <span class="cnt">{t("共找到 ", "Found ")}{formatSize(sum(junk.items.filter((x) => junk.cats[x.category])))}</span>
     {/if}
     <span class="sp"></span>
     {#if scanned && !junk.journal}
-      <button class="btn" disabled={busy || waitFootprints} onclick={scan}>{junk.scanning ? "正在扫描…" : "重新扫描"}</button>
+      <button class="btn" disabled={busy || waitFootprints} onclick={scan}>{junk.scanning ? t("正在扫描…", "Scanning…") : t("重新扫描", "Scan again")}</button>
     {/if}
   </header>
 
   {#if junk.journal}
     <div class="body">
       <div class="summary">
-        <h2>已清理 {report.done.length} 项{report.bytes > 0 ? `，腾出 ${formatSize(report.bytes)}` : ""}</h2>
+        <h2>{t(`已清理 ${report.done.length} 项${report.bytes > 0 ? `，腾出 ${formatSize(report.bytes)}` : ""}`, `Cleaned ${report.done.length} ${report.done.length === 1 ? "item" : "items"}${report.bytes > 0 ? `, freed ${formatSize(report.bytes)}` : ""}`)}</h2>
         <p>
           {report.purged
-            ? "文件已永久删除。注册表删除前已备份，可以在「卸载历史」里的「垃圾清理」还原。"
-            : "文件在回收站里，注册表已备份，可以在「卸载历史」里的「垃圾清理」一键还原。清空回收站后才会真正腾出空间。"}
-          {#if inUse > 0}有 {inUse} 项正在被使用，跳过了，这很正常。{/if}
+            ? t("文件已永久删除。注册表删除前已备份，可以在「卸载历史」里的「垃圾清理」还原。", "Files were deleted permanently. Registry entries were backed up first; restore them under Junk cleanup in the uninstall history.")
+            : t("文件在回收站里，注册表已备份，可以在「卸载历史」里的「垃圾清理」一键还原。清空回收站后才会真正腾出空间。", "Files are in the Recycle Bin and registry entries are backed up; restore them in one click under Junk cleanup in the uninstall history. Space is only freed once the Recycle Bin is emptied.")}
+          {#if inUse > 0}{t(`有 ${inUse} 项正在被使用，跳过了，这很正常。`, ` ${inUse} in use and skipped; that's normal.`)}{/if}
         </p>
       </div>
       {#if report.problems.length > 0}
         <div class="group">
-          <div class="gh plain">没有清理的项<span class="r">{report.problems.length} 项</span></div>
+          <div class="gh plain">{t("没有清理的项", "Not cleaned")}<span class="r">{t(`${report.problems.length} 项`, `${report.problems.length}`)}</span></div>
           {#each report.problems as e}
             <div class="row">
-              <span class="st">{e.status === "failed" ? "失败" : "跳过"}</span>
+              <span class="st">{e.status === "failed" ? t("失败", "Failed") : t("跳过", "Skipped")}</span>
               <span class="mono" title={e.target}>{e.value ? `${e.target}\\${e.value}` : e.target}</span>
               <span class="why" title={e.detail ?? ""}>{e.detail ?? ""}</span>
             </div>
@@ -180,17 +196,17 @@
     </div>
     <div class="bottom">
       <span class="sp"></span>
-      <button class="btn" onclick={() => { done(); ui.view = "history"; }}>查看卸载历史</button>
-      <button class="btn p" onclick={done}>完成</button>
+      <button class="btn" onclick={() => { done(); ui.view = "history"; }}>{t("查看卸载历史", "View uninstall history")}</button>
+      <button class="btn p" onclick={done}>{t("完成", "Done")}</button>
     </div>
   {:else}
     <div class="body">
       <div class="summary">
         <p>
           {#if scanned}
-            默认只勾选了能放心删的项。点每一行左边的小箭头，可以看到具体会删掉哪些文件夹、文件或注册表项；不想删的取消勾选即可。
+            {t("默认只勾选了能放心删的项。点每一行左边的小箭头，可以看到具体会删掉哪些文件夹、文件或注册表项；不想删的取消勾选即可。", "Only items that are safe to delete are selected. Click the arrow on a row to see exactly which folders, files or registry entries will go; clear anything you want to keep.")}
           {:else}
-            勾选要清理的分类，然后点「开始扫描」。扫描只是查找，不会删除任何东西；扫完会列出每一项，由你确认后再清理。
+            {t("勾选要清理的分类，然后点「开始扫描」。扫描只是查找，不会删除任何东西；扫完会列出每一项，由你确认后再清理。", "Pick the categories to clean, then click Start scan. Scanning only looks and deletes nothing; afterwards every item is listed for you to confirm before cleaning.")}
           {/if}
         </p>
         {#if junk.error}<p class="err">{junk.error}</p>{/if}
@@ -205,7 +221,7 @@
           {@const picked = items.filter((x) => sel.has(x.id))}
           <div class="cat" class:off={!junk.cats[c.id]}>
             <div class="ch">
-              <button class="cb" class:on={st === "on"} class:mix={st === "mix"} disabled={busy} aria-label="选择 {c.title}" onclick={() => toggleCat(c.id)}></button>
+              <button class="cb" class:on={st === "on"} class:mix={st === "mix"} disabled={busy} aria-label={t(`选择 ${c.title}`, `Select ${c.title}`)} onclick={() => toggleCat(c.id)}></button>
               <button class="ct" disabled={!expandable} onclick={() => (closed[c.id] = !closed[c.id])}>
                 <span class="tw">{expandable ? (isOpen ? "⌄" : "›") : ""}</span>
                 <span class="title">{c.title}</span>
@@ -213,9 +229,9 @@
               </button>
               <span class="r">
                 {#if junk.scanning && junk.cats[c.id]}
-                  <span class="faint">扫描中…</span>
+                  <span class="faint">{t("扫描中…", "Scanning…")}</span>
                 {:else if scanned}
-                  {#if items.length === 0}<span class="faint">没有发现</span>{:else}<span class="num">共 {sizeOf(items)}{#if junk.cats[c.id]}，已选 {sizeOf(picked) || "0"}{/if}</span>{/if}
+                  {#if items.length === 0}<span class="faint">{t("没有发现", "Nothing found")}</span>{:else}<span class="num">{t("共 ", "Total ")}{sizeOf(items)}{#if junk.cats[c.id]}{t("，已选 ", ", selected ")}{sizeOf(picked) || "0"}{/if}</span>{/if}
                 {/if}
               </span>
             </div>
@@ -225,8 +241,8 @@
                 {#each subsOf(c.id, items) as g (g.key)}
                   {@const so = !!openSub[g.key]}
                   <div class="row sub">
-                    <button class="cb" class:on={subState(g.items) === "on"} class:mix={subState(g.items) === "mix"} disabled={busy} aria-label="选择 {g.name}" onclick={() => toggleSub(g.items)}></button>
-                    <button class="st2" onclick={() => (openSub[g.key] = !so)} title="点开看具体删哪些">
+                    <button class="cb" class:on={subState(g.items) === "on"} class:mix={subState(g.items) === "mix"} disabled={busy} aria-label={t(`选择 ${g.name}`, `Select ${g.name}`)} onclick={() => toggleSub(g.items)}></button>
+                    <button class="st2" onclick={() => (openSub[g.key] = !so)} title={t("点开看具体删哪些", "Show exactly what gets deleted")}>
                       <span class="tw">{so ? "⌄" : "›"}</span>
                       {#if c.id === "software"}
                         <AppIcon name={g.name} src={g.programId ? store.icons[g.programId] : undefined} size={18} />
@@ -244,7 +260,7 @@
                       {#if g.items.length > 1}
                         {#each g.items as x (x.id)}
                           <div class="drow">
-                            <button class="cb" class:on={sel.has(x.id)} disabled={busy} aria-label="选择" onclick={() => toggle(x)}></button>
+                            <button class="cb" class:on={sel.has(x.id)} disabled={busy} aria-label={t("选择", "Select")} onclick={() => toggle(x)}></button>
                             <span class="mono" title={x.target}>{x.target}</span>
                             <span class="r num">{itemSize(x)}</span>
                           </div>
@@ -259,7 +275,7 @@
                               <span class="r num">{d.bytes != null ? formatSize(d.bytes) : ""}</span>
                             </div>
                           {/each}
-                          {#if x.more > 0}<div class="drow faint">还有 {x.more} 项没列出来{x.target ? `（都在 ${x.target} 里）` : ""}</div>{/if}
+                          {#if x.more > 0}<div class="drow faint">{t(`还有 ${x.more} 项没列出来${x.target ? `（都在 ${x.target} 里）` : ""}`, `${x.more} more not listed${x.target ? ` (all in ${x.target})` : ""}`)}</div>{/if}
                         {:else}
                           <div class="drow">
                             <span class="mono" title={x.target}>{x.target || x.label}</span>
@@ -280,19 +296,19 @@
 
     <div class="bottom">
       {#if !scanned}
-        {#if waitFootprints}<span class="dim">正在计算各个程序的占用，算完才能找到软件缓存…</span>{/if}
+        {#if waitFootprints}<span class="dim">{t("正在计算各个程序的占用，算完才能找到软件缓存…", "Measuring each program's disk usage; software caches can be found once that's done…")}</span>{/if}
         <span class="sp"></span>
         <button class="btn p big" disabled={busy || waitFootprints || !Object.values(junk.cats).some(Boolean)} onclick={scan}>
-          {junk.scanning ? "正在扫描…" : "开始扫描"}
+          {junk.scanning ? t("正在扫描…", "Scanning…") : t("开始扫描", "Start scan")}
         </button>
       {:else}
         <span class="dim">
-          已选 {selItems.length} 项{selBytes > 0 ? ` · ${formatSize(selBytes)}` : ""}{#if prefs.deleteMode === "recycle"} · 移到回收站不会马上腾出空间{/if}
+          {t(`已选 ${selItems.length} 项`, `${selItems.length} selected`)}{selBytes > 0 ? ` · ${formatSize(selBytes)}` : ""}{#if prefs.deleteMode === "recycle"}{t(" · 移到回收站不会马上腾出空间", " · Moving to the Recycle Bin doesn't free space right away")}{/if}
         </span>
         <span class="sp"></span>
         <DeleteModePicker disabled={busy} />
         <button class="btn p" disabled={busy || selItems.length === 0} onclick={() => clean(prefs.deleteMode)}>
-          {junk.cleaning ? "正在清理…" : "清理所选"}
+          {junk.cleaning ? t("正在清理…", "Cleaning…") : t("清理所选", "Clean selected")}
         </button>
       {/if}
     </div>

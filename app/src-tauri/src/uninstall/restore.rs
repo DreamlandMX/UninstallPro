@@ -1,5 +1,6 @@
 //! 系统还原点。
 
+use crate::i18n::tr;
 use serde::Serialize;
 use std::os::windows::process::CommandExt;
 use windows::Win32::System::Restore::*;
@@ -45,9 +46,9 @@ pub fn create(description: &str) -> RpResult {
     let ok = unsafe { SRSetRestorePointW(&info, &mut st) }.as_bool();
     if !ok {
         return match st.nStatus.0 {
-            1058 => RpResult::Disabled { message: "系统还原已关闭（可以在「系统属性 → 系统保护」里打开）".into() },
-            1460 => RpResult::Failed { message: "系统正在创建另一个还原点，请稍后再试".into() },
-            c => RpResult::Failed { message: format!("创建失败（错误 {c}）") },
+            1058 => RpResult::Disabled { message: tr("系统还原已关闭（可以在「系统属性 → 系统保护」里打开）", "System Restore is off (turn it on in System Properties → System Protection)").into() },
+            1460 => RpResult::Failed { message: tr("系统正在创建另一个还原点，请稍后再试", "Windows is creating another restore point; try again later").into() },
+            c => RpResult::Failed { message: tf!("创建失败（错误 {c}）", "Creation failed (error {c})") },
         };
     }
     let end = RESTOREPOINTINFOW {
@@ -63,9 +64,9 @@ pub fn create(description: &str) -> RpResult {
     let after = latest_sequence();
     match (before, after) {
         (Some(b), Some(a)) if a == b => RpResult::Skipped {
-            message: "系统 24 小时内已经创建过还原点，这次没有新建".into(),
+            message: tr("系统 24 小时内已经创建过还原点，这次没有新建", "A restore point was already created in the last 24 hours, so no new one was made").into(),
         },
         (_, Some(_)) => RpResult::Created { note: None },
-        _ => RpResult::Created { note: Some("已请求创建，但无法确认是否成功".into()) },
+        _ => RpResult::Created { note: Some(tr("已请求创建，但无法确认是否成功", "Requested, but success couldn't be confirmed").into()) },
     }
 }

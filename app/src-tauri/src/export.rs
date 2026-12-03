@@ -1,6 +1,7 @@
 //! 导出已安装程序清单：CSV（给表格软件看）和「没法用 winget 装回来」的名单。
 //! winget 能导入的 JSON 由 `winget export` 自己生成，格式最准。
 
+use crate::i18n::tr;
 use crate::inventory::model::{Category, Kind};
 use crate::inventory::Program;
 use std::collections::HashMap;
@@ -17,10 +18,10 @@ pub fn cell(s: &str) -> String {
 
 pub(crate) fn kind_label(p: &Program) -> &'static str {
     match (p.category, p.kind) {
-        (Category::System, _) => "系统组件",
-        (_, Kind::Appx) => "商店应用",
-        (_, Kind::Msi) => "程序（MSI）",
-        (_, Kind::Win32) => "程序",
+        (Category::System, _) => tr("系统组件", "System component"),
+        (_, Kind::Appx) => tr("商店应用", "Store app"),
+        (_, Kind::Msi) => tr("程序（MSI）", "Program (MSI)"),
+        (_, Kind::Win32) => tr("程序", "Program"),
     }
 }
 
@@ -38,7 +39,7 @@ pub(crate) fn sorted(programs: &[Program]) -> Vec<&Program> {
 /// `sizes`：程序 id → 实际占用（字节），算出来的才有；没有时用注册表声明的大小。
 /// `ids`：程序 id → winget 包 id。带 UTF-8 BOM，Excel 打开不乱码。
 pub fn csv(programs: &[Program], sizes: &HashMap<String, u64>, ids: &HashMap<String, String>) -> (String, usize) {
-    let mut s = String::from("\u{FEFF}名称,版本,发布者,安装日期,大小(MB),类型,安装位置,winget id\r\n");
+    let mut s = String::from("\u{FEFF}") + tr("名称,版本,发布者,安装日期,大小(MB),类型,安装位置,winget id\r\n", "Name,Version,Publisher,Install date,Size (MB),Type,Install location,winget id\r\n");
     let list = sorted(programs);
     for p in &list {
         let bytes = sizes.get(&p.id).copied().or(p.declared_size);
@@ -62,7 +63,7 @@ pub fn csv(programs: &[Program], sizes: &HashMap<String, u64>, ids: &HashMap<Str
 /// 没有 winget 包 id 的程序（系统组件不算），换电脑时要自己去下载
 pub fn unmatched_txt(programs: &[Program], ids: &HashMap<String, String>) -> (String, usize) {
     let list: Vec<&Program> = sorted(programs).into_iter().filter(|p| p.category != Category::System && !ids.contains_key(&p.id)).collect();
-    let mut s = String::from("\u{FEFF}下面这些程序在 winget 里找不到，换电脑后需要自己下载安装：\r\n\r\n");
+    let mut s = String::from("\u{FEFF}") + tr("下面这些程序在 winget 里找不到，换电脑后需要自己下载安装：\r\n\r\n", "These programs aren't in winget; on a new PC you'll need to download and install them yourself:\r\n\r\n");
     for p in &list {
         s.push_str(&p.name);
         if let Some(v) = &p.version {

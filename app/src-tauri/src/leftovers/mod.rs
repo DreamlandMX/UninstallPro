@@ -47,4 +47,6 @@ pub struct Leftover {
     pub checked: bool,
     /// 禁删名单拒绝了它：界面上不能勾选，并显示原因
     pub blocked: Option<String>,
+    /// 孤儿项里的驱动（服务种类里区分出来显示）
+    pub driver: bool,
 }

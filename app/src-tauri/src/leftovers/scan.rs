@@ -1,5 +1,6 @@
 //! 卸载后：对照快照看哪些还在，再按名字补找一些，打分，过禁删名单。
 
+use crate::i18n::tr;
 use super::confidence as conf;
 use super::snapshot::{self, Snapshot};
 use super::{Confidence, Leftover, LeftoverKind};
@@ -71,18 +72,19 @@ impl Out {
             reason,
             checked: false,
             blocked: None,
+            driver: false,
         });
     }
 }
 
 fn part_label(k: PartKind) -> &'static str {
     match k {
-        PartKind::Install => "安装目录",
+        PartKind::Install => tr("安装目录", "Install folder"),
         PartKind::Roaming => "AppData\\Roaming",
         PartKind::Local => "AppData\\Local",
         PartKind::LocalLow => "AppData\\LocalLow",
         PartKind::ProgramData => "ProgramData",
-        PartKind::Package => "应用数据",
+        PartKind::Package => tr("应用数据", "App data"),
     }
 }
 
@@ -110,9 +112,9 @@ pub fn scan(snap: &Snapshot, others: &Others) -> Vec<Leftover> {
         }
         let c = conf::recorded_dir(d.shared, others.uses_dir(&d.path));
         let reason = match (d.kind, c) {
-            (PartKind::Install, _) => "安装目录，卸载程序没有删掉".to_string(),
-            (_, Confidence::Low) => format!("{}，和其他程序共用", part_label(d.kind)),
-            _ => format!("{}，卸载前已记录", part_label(d.kind)),
+            (PartKind::Install, _) => tr("安装目录，卸载程序没有删掉", "Install folder the uninstaller didn't remove").to_string(),
+            (_, Confidence::Low) => tf!("{}，和其他程序共用", "{}, shared with other programs", part_label(d.kind)),
+            _ => tf!("{}，卸载前已记录", "{}, recorded before uninstall", part_label(d.kind)),
         };
         o.push(LeftoverKind::Dir, d.path.clone(), None, None, c, reason);
     }
@@ -124,32 +126,32 @@ pub fn scan(snap: &Snapshot, others: &Others) -> Vec<Leftover> {
         let target_exists = exists(&l.target);
         let used = others.target_owned(&l.target);
         let c = conf::link(l.kind, target_exists, used);
-        let because = if target_exists { "，指向的文件还在" } else { "，指向的文件已不存在" };
+        let because = if target_exists { tr("，指向的文件还在", ", target file still exists") } else { tr("，指向的文件已不存在", ", target file is gone") };
         match l.kind {
             LinkKind::Service | LinkKind::Driver => {
                 if !reg::key_exists(&l.location) {
                     continue;
                 }
                 let svc = last(&l.location).to_string();
-                let what = if l.kind == LinkKind::Driver { "驱动" } else { "服务" };
+                let what = if l.kind == LinkKind::Driver { tr("驱动", "Driver") } else { tr("服务", "Service") };
                 o.push(LeftoverKind::Service, l.location.clone(), None, Some(svc), c, format!("{what}「{}」{because}", l.name));
             }
             LinkKind::Task => {
                 if !system::task_exists(&l.name) {
                     continue;
                 }
-                o.push(LeftoverKind::Task, l.name.clone(), None, Some(l.name.clone()), c, format!("计划任务{because}"));
+                o.push(LeftoverKind::Task, l.name.clone(), None, Some(l.name.clone()), c, tf!("计划任务{because}", "Scheduled task{because}"));
             }
             LinkKind::Startup if l.location.starts_with("HK") => {
                 let Some((key, value)) = l.location.rsplit_once('\\') else { continue };
                 if !reg::value_exists(key, value) {
                     continue;
                 }
-                o.push(LeftoverKind::RegValue, key.to_string(), Some(value.to_string()), Some(l.name.clone()), c, format!("开机自启{because}"));
+                o.push(LeftoverKind::RegValue, key.to_string(), Some(value.to_string()), Some(l.name.clone()), c, tf!("开机自启{because}", "Startup item{because}"));
             }
             LinkKind::Startup => {
                 if exists(&l.location) {
-                    o.push(LeftoverKind::File, l.location.clone(), None, None, c, format!("启动文件夹里的快捷方式{because}"));
+                    o.push(LeftoverKind::File, l.location.clone(), None, None, c, tf!("启动文件夹里的快捷方式{because}", "Shortcut in the Startup folder{because}"));
                 }
             }
             LinkKind::ContextMenu | LinkKind::FileAssoc | LinkKind::AppPath => {
@@ -157,9 +159,9 @@ pub fn scan(snap: &Snapshot, others: &Others) -> Vec<Leftover> {
                     continue;
                 }
                 let what = match l.kind {
-                    LinkKind::ContextMenu => "右键菜单",
-                    LinkKind::FileAssoc => "文件关联",
-                    _ => "程序路径",
+                    LinkKind::ContextMenu => tr("右键菜单", "Context menu"),
+                    LinkKind::FileAssoc => tr("文件关联", "File association"),
+                    _ => tr("程序路径", "App path"),
                 };
                 o.push(LeftoverKind::RegKey, l.location.clone(), None, Some(l.name.clone()), c, format!("{what}{because}"));
             }
@@ -171,20 +173,21 @@ pub fn scan(snap: &Snapshot, others: &Others) -> Vec<Leftover> {
         if link_locations.contains(&r.path.to_ascii_lowercase()) || !reg::key_exists(&r.path) {
             continue;
         }
-        let c = conf::recorded_key(r.why != "卸载项" && others.uses_name(last(&r.path)));
-        let reason = if r.why == "卸载项" { "卸载项还在注册表里".to_string() } else { format!("{}，卸载前已记录", r.why) };
+        let entry = r.why == "卸载项" || r.why == "Uninstall entry";
+        let c = conf::recorded_key(!entry && others.uses_name(last(&r.path)));
+        let reason = if entry { tr("卸载项还在注册表里", "Uninstall entry is still in the registry").to_string() } else { tf!("{}，卸载前已记录", "{}, recorded before uninstall", r.why) };
         o.push(LeftoverKind::RegKey, r.path.clone(), None, None, c, reason);
     }
 
     // 4. 快捷方式
     for f in &snap.start_menu_dirs {
         if exists(f) {
-            o.push(LeftoverKind::Dir, f.clone(), None, None, Confidence::High, "开始菜单文件夹，里面只有它的快捷方式".into());
+            o.push(LeftoverKind::Dir, f.clone(), None, None, Confidence::High, tr("开始菜单文件夹，里面只有它的快捷方式", "Start menu folder holding only its shortcuts").into());
         }
     }
     for f in &snap.shortcuts {
         if exists(f) {
-            o.push(LeftoverKind::File, f.clone(), None, None, Confidence::High, "指向安装目录的快捷方式".into());
+            o.push(LeftoverKind::File, f.clone(), None, None, Confidence::High, tr("指向安装目录的快捷方式", "Shortcut to the install folder").into());
         }
     }
 
@@ -198,9 +201,9 @@ pub fn scan(snap: &Snapshot, others: &Others) -> Vec<Leftover> {
                 }
                 let ps = p.to_string_lossy().into_owned();
                 if is_dir && snapshot::only_lnks(&p) {
-                    o.push(LeftoverKind::Dir, ps, None, None, conf::name_only(others.uses_name(&name)), "开始菜单里和程序同名的文件夹".into());
+                    o.push(LeftoverKind::Dir, ps, None, None, conf::name_only(others.uses_name(&name)), tr("开始菜单里和程序同名的文件夹", "Start menu folder with the program's name").into());
                 } else if !is_dir && is_lnk(&p) && dead_lnk(&p) {
-                    o.push(LeftoverKind::File, ps, None, None, conf::name_only(others.uses_name(&name)), "同名快捷方式，指向的文件已不存在".into());
+                    o.push(LeftoverKind::File, ps, None, None, conf::name_only(others.uses_name(&name)), tr("同名快捷方式，指向的文件已不存在", "Shortcut with the program's name; target file is gone").into());
                 }
             }
         }
@@ -208,7 +211,7 @@ pub fn scan(snap: &Snapshot, others: &Others) -> Vec<Leftover> {
             for (p, is_dir) in children(&d) {
                 let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                 if !is_dir && is_lnk(&p) && keys.matches_top(&name) && dead_lnk(&p) {
-                    o.push(LeftoverKind::File, p.to_string_lossy().into_owned(), None, None, conf::name_only(others.uses_name(&name)), "桌面上的同名快捷方式，指向的文件已不存在".into());
+                    o.push(LeftoverKind::File, p.to_string_lossy().into_owned(), None, None, conf::name_only(others.uses_name(&name)), tr("桌面上的同名快捷方式，指向的文件已不存在", "Desktop shortcut with the program's name; target file is gone").into());
                 }
             }
         }
@@ -218,7 +221,7 @@ pub fn scan(snap: &Snapshot, others: &Others) -> Vec<Leftover> {
     for t in dir_items {
         if let Some(parent) = publisher_parent_dir(&t) {
             if !others.uses_dir(&parent) && !others.uses_name(last(&parent)) {
-                o.push(LeftoverKind::Dir, parent, None, None, Confidence::Medium, "发布者文件夹，里面只有这个程序的数据".into());
+                o.push(LeftoverKind::Dir, parent, None, None, Confidence::Medium, tr("发布者文件夹，里面只有这个程序的数据", "Publisher folder holding only this program's data").into());
             }
         }
     }
@@ -226,7 +229,7 @@ pub fn scan(snap: &Snapshot, others: &Others) -> Vec<Leftover> {
     for t in key_items {
         if let Some(parent) = publisher_parent_key(&t) {
             if !others.uses_name(last(&parent)) {
-                o.push(LeftoverKind::RegKey, parent, None, None, Confidence::Medium, "发布者键，里面只有这个程序".into());
+                o.push(LeftoverKind::RegKey, parent, None, None, Confidence::Medium, tr("发布者键，里面只有这个程序", "Publisher key holding only this program").into());
             }
         }
     }
@@ -265,22 +268,22 @@ fn from_trace(t: &crate::trace::Trace, others: &Others, o: &mut Out) {
                 if !exists(target) {
                     continue;
                 }
-                (conf::recorded_dir(false, others.uses_dir(target)), "安装时记录：新增的文件夹")
+                (conf::recorded_dir(false, others.uses_dir(target)), tr("安装时记录：新增的文件夹", "Recorded at install: new folder"))
             }
             LeftoverKind::File => {
                 if !exists(target) {
                     continue;
                 }
-                (if others.target_owned(target) { Confidence::Low } else { Confidence::High }, "安装时记录：新增的文件")
+                (if others.target_owned(target) { Confidence::Low } else { Confidence::High }, tr("安装时记录：新增的文件", "Recorded at install: new file"))
             }
             LeftoverKind::RegKey => {
                 if !reg::key_exists(target) {
                     continue;
                 }
                 if target.to_ascii_uppercase().starts_with("HKCR\\") {
-                    (Confidence::Medium, "安装时记录：新增的类注册（COM 组件或文件类型），可能和别的程序共用")
+                    (Confidence::Medium, tr("安装时记录：新增的类注册（COM 组件或文件类型），可能和别的程序共用", "Recorded at install: new class registration (COM component or file type), possibly shared with other programs"))
                 } else {
-                    (conf::recorded_key(others.uses_name(last(target))), "安装时记录：新增的注册表键")
+                    (conf::recorded_key(others.uses_name(last(target))), tr("安装时记录：新增的注册表键", "Recorded at install: new registry key"))
                 }
             }
             LeftoverKind::RegValue => {
@@ -288,19 +291,19 @@ fn from_trace(t: &crate::trace::Trace, others: &Others, o: &mut Out) {
                 if !reg::value_exists(target, v) {
                     continue;
                 }
-                (Confidence::High, "安装时记录：新增的开机自启")
+                (Confidence::High, tr("安装时记录：新增的开机自启", "Recorded at install: new startup item"))
             }
             LeftoverKind::Service => {
                 if !reg::key_exists(target) {
                     continue;
                 }
-                if *driver { (Confidence::Medium, "安装时记录：新增的驱动") } else { (Confidence::High, "安装时记录：新增的服务") }
+                if *driver { (Confidence::Medium, tr("安装时记录：新增的驱动", "Recorded at install: new driver")) } else { (Confidence::High, tr("安装时记录：新增的服务", "Recorded at install: new service")) }
             }
             LeftoverKind::Task => {
                 if !system::task_exists(target) {
                     continue;
                 }
-                (Confidence::High, "安装时记录：新增的计划任务")
+                (Confidence::High, tr("安装时记录：新增的计划任务", "Recorded at install: new scheduled task"))
             }
         };
         o.push(*kind, target.clone(), value.clone(), name.clone(), c, reason.to_string());
